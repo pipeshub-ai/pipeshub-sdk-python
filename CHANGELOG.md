@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **Streamed answers no longer time out after 5 s.** Operations sent through the HTTP clients `Pipeshub()` creates now wait for as long as the server keeps a response open. Before, httpx's 5 s default made `stream_chat` and the other streams fail with `httpx.ReadTimeout` when the model took longer than that to start answering. Connecting still times out after 30 s, and sending the request after 5 s. The OAuth token request keeps a 5 s read timeout. A client you pass in keeps its own timeout, and so does any `timeout_ms`.
+
 ## 1.7.0
 
 Compatible with PipesHub [v0.9.1](https://github.com/pipeshub-ai/pipeshub-ai/releases/tag/v0.9.1). This version is generated from the PipesHub v0.9.1 API spec. The changes for all three SDKs are also in the [PipesHub changelog](https://github.com/pipeshub-ai/pipeshub-ai/blob/main/changelog/0.9.0.md#sdks--170-typescript-python-go).
