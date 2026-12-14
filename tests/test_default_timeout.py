@@ -5,6 +5,7 @@ import asyncio
 import itertools
 
 import httpx
+import pytest
 
 from pipeshub_sdk import Pipeshub, models
 from pipeshub_sdk._hooks import versioncheck
@@ -13,6 +14,15 @@ from pipeshub_sdk._hooks.defaulttimeout import CLIENT_TIMEOUT, DEFAULT_TIMEOUT
 API = "https://pipeshub.example/api/v1"
 TOKEN = "/api/v1/oauth2/token"
 _CLIENT_IDS = itertools.count()  # a token is cached per credentials: each client here fetches its own
+
+_PROXY_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+
+
+@pytest.fixture(autouse=True)
+def _no_proxy_from_env(monkeypatch):
+    # httpx mounts a proxy transport from these variables, and it would take requests ahead of the mock one.
+    for name in _PROXY_VARS:
+        monkeypatch.delenv(name, raising=False)
 
 
 def _handler(seen: dict):
