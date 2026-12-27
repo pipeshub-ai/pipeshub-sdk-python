@@ -36,8 +36,12 @@ These calls now answer `403` to a personal access token or an OAuth access token
 
 - `o_auth_configuration.create_o_auth_config`, `o_auth_configuration.update_o_auth_config` and `o_auth_configuration.delete_o_auth_config`
 - `connector_configuration.update_connector_auth_config`
-- `connector_instances.create_connector_instance` and `connector_configuration.update_connector_config`, when they carry credentials. Sync and filter settings still work with a token.
-- `connector_registry.test_connector_connection`, when it carries credentials. To test the saved ones with a token, send `connector_id` and an empty `auth`.
+
+Three more calls still work with a token, but accept only these fields from it. Any other field, such as `base_url` or `oauth_config_id`, gets a `403`:
+
+- `connector_instances.create_connector_instance`: `connector_type`, `instance_name`, `scope`, `auth_type`, and in `config` only `sync`, `filters` and an empty `auth`
+- `connector_configuration.update_connector_config`: `sync` and `filters`
+- `connector_registry.test_connector_connection`: `connector_id`, `auth_type` and an empty `auth`, which tests the saved credentials
 
 The password calls in `user_account` and the changes in `organization_auth_config` need a signed-in session too.
 
@@ -69,6 +73,10 @@ A collection has no trash any more, even if your server had it turned on in Labs
 
 #### Some arguments are stricter
 
+- `connector.navigate_knowledge_graph` refuses a `page` above 50 with `400`. To read further, send the `pagination.next_cursor` of the last answer as `cursor`.
+- `agents.stream_agent_conversation` and `agents.create_agent_conversation` refuse a `project_id` with `403`: a chat with an agent can't be in a project. Start an assistant chat in the project instead.
+- A `run_id` can be used once. The same one sent again within an hour gets a `409`.
+- `include_retrieval_context` works only for an organization admin or a service account. For anyone else it is ignored.
 - `conversations.regenerate_answer` accepts only `agent`, `internal_search` or `web_search` as `chat_mode`.
 - When you create or configure a connector with filters, `sync` and `indexing` each need `values`.
 
