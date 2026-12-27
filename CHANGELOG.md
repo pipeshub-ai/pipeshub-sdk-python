@@ -1,10 +1,58 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
+
+Built for PipesHub [v2.0.0](https://github.com/pipeshub-ai/pipeshub-ai/releases/tag/v2.0.0). Against another PipesHub release the SDK still works, but it logs one warning, and calls that release does not have fail.
+
+### What's new
+
+- **Exact search:** `semantic_search.grep_records` finds an exact string or a regular expression in your records and returns the matching lines.
+- **Entity search:** `semantic_search.search_entities` finds people, topics, projects and other entities by name or meaning. `semantic_search.entity_neighbors` returns an entity's records and related entities.
+- **Temporary chats:** pass `temporary` when you start a streamed chat, and delete it for good with `conversations.purge_temporary_conversation`.
+- **Filters on chat:** limit an answer to records created or modified between two dates with `created_after`, `created_before`, `modified_after` and `modified_before`.
+- **Uploads:** `knowledge_base.get_upload_readiness` says whether an upload would be accepted before you send any file.
+- **Connectors:** `connector_instances.get_connector_deletion_status` reports how far a connector's removal has got.
+- **Personal access tokens:** `personal_access_tokens.update_personal_access_token_knowledge_limit` changes what one of your own tokens can see.
+- **Paging:** `connector.navigate_knowledge_graph` and `knowledge_base.list_trash` accept a `cursor`, which pages past the limit on page numbers.
 
 ### Fixes
 
 - **Streamed answers no longer time out after 5 s.** Operations sent through the HTTP clients `Pipeshub()` creates now wait for as long as the server keeps a response open. Before, httpx's 5 s default made `stream_chat` and the other streams fail with `httpx.ReadTimeout` when the model took longer than that to start answering. Connecting still times out after 30 s, and sending the request after 5 s. The OAuth token request keeps a 5 s read timeout. A client you pass in keeps its own timeout, and so does any `timeout_ms`.
+- **Request ids:** the id the SDK sends with each request no longer contains your user id. `request_id` on the error holds the id to quote when you report a failure.
+
+### Breaking changes and how to fix them
+
+#### Chat and agents need a token that belongs to a person
+
+A chat or agent call made with an app's own `client_credentials` token now gets a `403`. Use a [personal access token](https://docs.pipeshub.com/developer/personal-access-tokens), or an OAuth token a person signed in for. Search still works with it.
+
+#### Personal access tokens always expire
+
+`personal_access_tokens.create_personal_access_token` no longer accepts `"never"` for `expiry_days`. Use `7`, `30`, `90` or `365`. Tokens you already have keep their expiry.
+
+#### Some errors have another status
+
+| Call | Before | Now |
+|---|---|---|
+| `user_account.reset_password` with a wrong current password | `401` | `400` |
+| `connector.get_record_content` of a record that does not exist | `403` | `404` |
+| Archiving what is already archived, or unarchiving what is not (conversations, agent conversations, searches) | `400` | `409` |
+| `o_auth_apps.suspend_o_auth_app` on a suspended app, `o_auth_apps.activate_o_auth_app` on an active one | `400` | `409` |
+
+#### A chat that fails now raises an error
+
+`conversations.create_conversation`, `conversations.add_message`, `agents.create_agent_conversation` and `agents.add_agent_conversation_message` used to return a normal result when the model failed partway. They now fail with that error's status, for example `429` for a rate limit. Handle the error instead of checking the answer for `"Error"`.
+
+#### Some fields can be empty, and some are gone
+
+- The name, type and connector of a source in a message's `applied_filters`, and the record name in a citation's metadata, can be missing. Check them before you use them.
+- `knowledge_base.delete_record` no longer returns `soft_deleted` and `batch_id`.
+- `open_id_connect.oauth_user_info` no longer returns `picture`.
+
+#### Some arguments are stricter
+
+- `conversations.regenerate_answer` accepts only `agent`, `internal_search` or `web_search` as `chat_mode`.
+- When you create or configure a connector with filters, `sync` and `indexing` each need `values`.
 
 ## 1.7.0
 

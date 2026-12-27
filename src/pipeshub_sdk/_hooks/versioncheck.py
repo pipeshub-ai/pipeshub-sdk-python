@@ -13,7 +13,7 @@ from ..httpclient import HttpClient
 from .types import BeforeRequestContext, BeforeRequestHook
 
 # The PipesHub release this SDK version is built for. Bump it with each SDK release.
-SUPPORTED_PIPESHUB_VERSION = "1.0.0"
+SUPPORTED_PIPESHUB_VERSION = "2.0.0"
 
 API_PREFIX = "/api/v1"
 HEALTH_TIMEOUT_SECONDS = 2.0
