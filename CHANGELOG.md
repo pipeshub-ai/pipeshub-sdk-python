@@ -13,7 +13,7 @@ Built for PipesHub [v2.0.0](https://github.com/pipeshub-ai/pipeshub-ai/releases/
 - **Uploads:** `knowledge_base.get_upload_readiness` says whether an upload would be accepted before you send any file.
 - **Connectors:** `connector_instances.get_connector_deletion_status` reports how far a connector's removal has got.
 - **Personal access tokens:** `personal_access_tokens.update_personal_access_token_knowledge_limit` changes what one of your own tokens can see.
-- **Paging:** `connector.navigate_knowledge_graph` and `knowledge_base.list_trash` accept a `cursor`, which pages past the limit on page numbers.
+- **Paging:** `connector.navigate_knowledge_graph` accepts a `cursor`, which pages past the limit on page numbers.
 
 ### Fixes
 
@@ -29,6 +29,25 @@ A chat or agent call made with an app's own `client_credentials` token now gets 
 #### Personal access tokens always expire
 
 `personal_access_tokens.create_personal_access_token` no longer accepts `"never"` for `expiry_days`. Use `7`, `30`, `90` or `365`. Tokens you already have keep their expiry.
+
+#### Connector credentials need a signed-in session
+
+These calls now answer `403` to a personal access token or an OAuth access token. Use the PipesHub app, or the access token you get by signing in with `user_account.authenticate`.
+
+- `o_auth_configuration.create_o_auth_config`, `o_auth_configuration.update_o_auth_config` and `o_auth_configuration.delete_o_auth_config`
+- `connector_configuration.update_connector_auth_config`
+- `connector_instances.create_connector_instance` and `connector_configuration.update_connector_config`, when they carry credentials. Sync and filter settings still work with a token.
+- `connector_registry.test_connector_connection`, when it carries credentials. To test the saved ones with a token, send `connector_id` and an empty `auth`.
+
+The password calls in `user_account` and the changes in `organization_auth_config` need a signed-in session too.
+
+#### Deleting from a collection is permanent
+
+A collection has no trash any more, even if your server had it turned on in Labs. Keep your own copy of anything you may need again.
+
+- `knowledge_base.delete_record` and `knowledge_base.delete_folder` delete for good. `delete_record` no longer returns `soft_deleted` and `batch_id`.
+- `knowledge_base.list_trash` and `knowledge_base.restore_record` always answer `403`.
+- `knowledge_base.restore_records` answers `200`, with `code: 403` for every id.
 
 #### Some errors have another status
 
@@ -46,7 +65,6 @@ A chat or agent call made with an app's own `client_credentials` token now gets 
 #### Some fields can be empty, and some are gone
 
 - The name, type and connector of a source in a message's `applied_filters`, and the record name in a citation's metadata, can be missing. Check them before you use them.
-- `knowledge_base.delete_record` no longer returns `soft_deleted` and `batch_id`.
 - `open_id_connect.oauth_user_info` no longer returns `picture`.
 
 #### Some arguments are stricter
