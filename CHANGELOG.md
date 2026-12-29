@@ -45,6 +45,15 @@ Three more calls still work with a token, but accept only these fields from it. 
 
 The password calls in `user_account` and the changes in `organization_auth_config` need a signed-in session too.
 
+#### Stored secrets come back hidden
+
+These calls used to give an administrator the stored client secret or key. They now return a placeholder (`••••••••`, or `****************` for web search):
+
+- `o_auth_configuration.list_o_auth_configs_by_type` and `o_auth_configuration.get_o_auth_config`
+- `web_search.get_web_search_providers`
+
+To read the real value, send the access token of a signed-in administrator and set `reveal` to `"true"`. A personal access token or an OAuth access token can't do this. If your server sets `HIDE_SECRET_CONFIG=false`, the first two calls return the real value as before; `web_search.get_web_search_providers` does so only for a signed-in administrator.
+
 #### Deleting from a collection is permanent
 
 A collection has no trash any more, even if your server had it turned on in Labs. Keep your own copy of anything you may need again.
