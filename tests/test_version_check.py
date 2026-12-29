@@ -34,8 +34,8 @@ def run_hook(health, status=200, url=f"{INSTANCE}/api/v1/knowledgeBase"):
 @pytest.mark.parametrize(
     "health",
     [
-        {"status": "healthy", "build": {"version": "1.0.0", "commitId": "abc"}},
-        {"status": "healthy", "build": {"version": "1.0.7", "commitId": "abc"}},
+        {"status": "healthy", "build": {"version": "2.0.0", "commitId": "abc"}},
+        {"status": "healthy", "build": {"version": "2.0.7", "commitId": "abc"}},
         {"status": "healthy", "build": {"version": None, "commitId": None}},
         {"status": "healthy", "build": {"version": "dev", "commitId": None}},
         {"not": "pipeshub"},
@@ -47,10 +47,10 @@ def test_no_warning(health):
 
 
 def test_warns_on_another_minor_release():
-    health = {"status": "healthy", "build": {"version": "1.1.0", "commitId": "abc"}}
+    health = {"status": "healthy", "build": {"version": "2.1.0", "commitId": "abc"}}
     assert mismatch_warning("2.0.0", INSTANCE, health) == (
-        "pipeshub-sdk 2.0.0 is built for PipesHub 1.0.0, but https://pipeshub.example "
-        "runs PipesHub 1.1.0. Some calls may not work as expected."
+        "pipeshub-sdk 2.0.0 is built for PipesHub 2.0.0, but https://pipeshub.example "
+        "runs PipesHub 2.1.0. Some calls may not work as expected."
     )
 
 
@@ -65,7 +65,7 @@ def test_hook_logs_the_warning_once_per_instance(caplog):
         assert run_hook(health) == [f"{INSTANCE}/api/v1/health"]
         assert run_hook(health) == []
     assert [r.message for r in caplog.records] == [
-        "pipeshub-sdk 2.0.0 is built for PipesHub 1.0.0, but https://pipeshub.example "
+        "pipeshub-sdk 2.0.0 is built for PipesHub 2.0.0, but https://pipeshub.example "
         "runs PipesHub 0.10.0. Some calls may not work as expected."
     ]
 
