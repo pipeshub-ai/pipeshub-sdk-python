@@ -12,19 +12,19 @@ class WebSearchSettingsTypedDict(TypedDict):
     r"""Normalized web search global settings returned by getWebSearchProviders"""
 
     include_images: bool
-    r"""Whether to include images in search results"""
+    r"""Whether images on the web pages an assistant reads are sent to the model with the page (only to models that accept images)"""
     max_images: NotRequired[int]
-    r"""Maximum number of images to return when includeImages is true"""
+    r"""Most images sent from each page read when includeImages is true; at most 50 are read from a page, so a larger value acts as 50"""
 
 
 class WebSearchSettings(BaseModel):
     r"""Normalized web search global settings returned by getWebSearchProviders"""
 
     include_images: Annotated[bool, pydantic.Field(alias="includeImages")]
-    r"""Whether to include images in search results"""
+    r"""Whether images on the web pages an assistant reads are sent to the model with the page (only to models that accept images)"""
 
     max_images: Annotated[Optional[int], pydantic.Field(alias="maxImages")] = None
-    r"""Maximum number of images to return when includeImages is true"""
+    r"""Most images sent from each page read when includeImages is true; at most 50 are read from a page, so a larger value acts as 50"""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):

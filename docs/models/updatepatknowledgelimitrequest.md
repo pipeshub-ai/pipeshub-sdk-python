@@ -1,0 +1,13 @@
+# UpdatePatKnowledgeLimitRequest
+
+Request body for `PATCH /personal-access-tokens/{tokenId}`.
+`knowledgeLimit` is required, so a body that leaves it out is refused
+rather than read as "everything".
+
+
+
+## Fields
+
+| Field                                                                                                                                                                                                          | Type                                                                                                                                                                                                           | Required                                                                                                                                                                                                       | Description                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `knowledge_limit`                                                                                                                                                                                              | [Nullable[models.UpdatePatKnowledgeLimitRequestKnowledgeLimit]](../models/updatepatknowledgelimitrequestknowledgelimit.md)                                                                                     | :heavy_check_mark:                                                                                                                                                                                             | What the token may see from now on, the same shape as<br/>`KnowledgeLimit`, or `null` for everything its owner can see<br/>(including sources added later). Sent, it must name at least one<br/>id and at most 50 in all.<br/> |

@@ -39,6 +39,12 @@ class AdminPatListItemTypedDict(TypedDict):
     visible here so an admin can audit/clean them up.
 
     """
+    is_revoked: bool
+    r"""True for a token that stopped authenticating when its owner was
+    removed from the org. It is listed until it expires or an
+    admin revokes it here. Every other listed token is `false`.
+
+    """
     last_used_at: NotRequired[datetime]
     r"""Last time this token successfully authenticated a request.
     Throttled server-side to update at most once per 5 minutes per
@@ -51,7 +57,10 @@ class AdminPatListItemTypedDict(TypedDict):
     token's by its owner. Search, chat, agent chat and every record read by
     id stay inside it, and inside the connecting user's own permissions.
     Omit it for everything the user can see. Sent, it must name at least one id and at
-    most 50 in all, since it is signed into every token the app gets.
+    most 50 in all, since it is signed into every token the app gets. A
+    personal access token's owner can change its limit later with
+    `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+    signed one, is then what the token can reach.
 
     """
     owner_email: NotRequired[str]
@@ -99,6 +108,13 @@ class AdminPatListItem(BaseModel):
 
     """
 
+    is_revoked: Annotated[bool, pydantic.Field(alias="isRevoked")]
+    r"""True for a token that stopped authenticating when its owner was
+    removed from the org. It is listed until it expires or an
+    admin revokes it here. Every other listed token is `false`.
+
+    """
+
     last_used_at: Annotated[Optional[datetime], pydantic.Field(alias="lastUsedAt")] = (
         None
     )
@@ -116,7 +132,10 @@ class AdminPatListItem(BaseModel):
     token's by its owner. Search, chat, agent chat and every record read by
     id stay inside it, and inside the connecting user's own permissions.
     Omit it for everything the user can see. Sent, it must name at least one id and at
-    most 50 in all, since it is signed into every token the app gets.
+    most 50 in all, since it is signed into every token the app gets. A
+    personal access token's owner can change its limit later with
+    `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+    signed one, is then what the token can reach.
 
     """
 

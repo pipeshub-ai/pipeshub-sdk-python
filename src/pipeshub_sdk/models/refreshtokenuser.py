@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from .address import Address, AddressTypedDict
+from datetime import datetime
 from pipeshub_sdk.types import (
     BaseModel,
     Nullable,
@@ -12,7 +13,7 @@ from pipeshub_sdk.types import (
 )
 import pydantic
 from pydantic import model_serializer
-from typing import Literal, Optional, Union
+from typing import List, Literal, Optional, Union
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
@@ -39,6 +40,63 @@ Role = Union[
     UnrecognizedStr,
 ]
 r"""Organization role stored on the user document (`admin` or `member`)"""
+
+
+class PurgeTypedDict(TypedDict):
+    r"""The purge's progress on a deleted user."""
+
+    requested_at: NotRequired[float]
+    r"""When the purge was asked for (epoch ms)."""
+    attempts: NotRequired[int]
+    last_error: NotRequired[str]
+    heir_user_id: NotRequired[str]
+    r"""The admin who took over what the deleted user owned; absent when nobody could."""
+
+
+class Purge(BaseModel):
+    r"""The purge's progress on a deleted user."""
+
+    requested_at: Annotated[Optional[float], pydantic.Field(alias="requestedAt")] = None
+    r"""When the purge was asked for (epoch ms)."""
+
+    attempts: Optional[int] = None
+
+    last_error: Annotated[Optional[str], pydantic.Field(alias="lastError")] = None
+
+    heir_user_id: Annotated[Optional[str], pydantic.Field(alias="heirUserId")] = None
+    r"""The admin who took over what the deleted user owned; absent when nobody could."""
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["requestedAt", "attempts", "lastError", "heirUserId"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
+
+
+class HarnessMemoryAgentTypedDict(TypedDict):
+    agent_key: str
+    definition_version: int
+    granted_at: int
+    r"""Epoch milliseconds, UTC"""
+
+
+class HarnessMemoryAgent(BaseModel):
+    agent_key: Annotated[str, pydantic.Field(alias="agentKey")]
+
+    definition_version: Annotated[int, pydantic.Field(alias="definitionVersion")]
+
+    granted_at: Annotated[int, pydantic.Field(alias="grantedAt")]
+    r"""Epoch milliseconds, UTC"""
 
 
 class RefreshTokenUserTypedDict(TypedDict):
@@ -91,6 +149,16 @@ class RefreshTokenUserTypedDict(TypedDict):
     r"""Whether user has consented to data collection"""
     deleted_by: NotRequired[str]
     r"""ID of user who deleted this user"""
+    deleted_at: NotRequired[datetime]
+    r"""When the user was deleted; the purge runs once the grace window after it has passed."""
+    purge: NotRequired[PurgeTypedDict]
+    r"""The purge's progress on a deleted user."""
+    coding_engine: NotRequired[str]
+    r"""The default chat's coding engine the user chose (ENGPICK): an engine kind or `none`; absent: the org's default"""
+    harness_memory_off: NotRequired[bool]
+    r"""The user turned their own agent memory off (`PUT /agent-harness/memories/preference`); absent: on"""
+    harness_memory_agents: NotRequired[List[HarnessMemoryAgentTypedDict]]
+    r"""Agents the user did not author that may read the user's memory, each for the agent version the user agreed to; absent: none"""
     profile_picture: NotRequired[Nullable[str]]
     r"""Base64-encoded data URI of the user's display picture"""
 
@@ -170,6 +238,25 @@ class RefreshTokenUser(BaseModel):
     deleted_by: Annotated[Optional[str], pydantic.Field(alias="deletedBy")] = None
     r"""ID of user who deleted this user"""
 
+    deleted_at: Annotated[Optional[datetime], pydantic.Field(alias="deletedAt")] = None
+    r"""When the user was deleted; the purge runs once the grace window after it has passed."""
+
+    purge: Optional[Purge] = None
+    r"""The purge's progress on a deleted user."""
+
+    coding_engine: Annotated[Optional[str], pydantic.Field(alias="codingEngine")] = None
+    r"""The default chat's coding engine the user chose (ENGPICK): an engine kind or `none`; absent: the org's default"""
+
+    harness_memory_off: Annotated[
+        Optional[bool], pydantic.Field(alias="harnessMemoryOff")
+    ] = None
+    r"""The user turned their own agent memory off (`PUT /agent-harness/memories/preference`); absent: on"""
+
+    harness_memory_agents: Annotated[
+        Optional[List[HarnessMemoryAgent]], pydantic.Field(alias="harnessMemoryAgents")
+    ] = None
+    r"""Agents the user did not author that may read the user's memory, each for the agent version the user agreed to; absent: none"""
+
     profile_picture: Annotated[
         OptionalNullable[str], pydantic.Field(alias="profilePicture")
     ] = UNSET
@@ -192,6 +279,11 @@ class RefreshTokenUser(BaseModel):
                 "address",
                 "dataCollectionConsent",
                 "deletedBy",
+                "deletedAt",
+                "purge",
+                "codingEngine",
+                "harnessMemoryOff",
+                "harnessMemoryAgents",
                 "profilePicture",
             ]
         )
@@ -218,6 +310,14 @@ class RefreshTokenUser(BaseModel):
         return m
 
 
+try:
+    Purge.model_rebuild()
+except NameError:
+    pass
+try:
+    HarnessMemoryAgent.model_rebuild()
+except NameError:
+    pass
 try:
     RefreshTokenUser.model_rebuild()
 except NameError:

@@ -12,10 +12,9 @@ ConnectorScope = Union[
     ],
     UnrecognizedStr,
 ]
-r"""Scope determines visibility and access control for connectors:<br>
-<ul>
-<li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-<li><code>personal</code> - Private to the creating user only</li>
-</ul>
+r"""Scope determines visibility and access control for connectors:
+
+- `team` - Available to all users in the organization (admin-only creation)
+- `personal` - Private to the creating user only
 
 """

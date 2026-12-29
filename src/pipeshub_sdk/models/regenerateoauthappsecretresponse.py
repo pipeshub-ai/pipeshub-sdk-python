@@ -13,7 +13,7 @@ class RegenerateOAuthAppSecretResponseTypedDict(TypedDict):
     client_id: str
     r"""OAuth client ID (unchanged)"""
     client_secret: str
-    r"""New client secret (store securely; previous secret is invalidated)"""
+    r"""New client secret (store securely; previous secret is invalidated and tokens issued under it are revoked)"""
 
 
 class RegenerateOAuthAppSecretResponse(BaseModel):
@@ -25,7 +25,7 @@ class RegenerateOAuthAppSecretResponse(BaseModel):
     r"""OAuth client ID (unchanged)"""
 
     client_secret: Annotated[str, pydantic.Field(alias="clientSecret")]
-    r"""New client secret (store securely; previous secret is invalidated)"""
+    r"""New client secret (store securely; previous secret is invalidated and tokens issued under it are revoked)"""
 
 
 try:

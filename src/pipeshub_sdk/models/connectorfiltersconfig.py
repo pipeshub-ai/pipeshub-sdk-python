@@ -9,51 +9,19 @@ from typing_extensions import NotRequired, TypedDict
 
 
 class ConnectorFiltersConfigSyncTypedDict(TypedDict):
-    values: NotRequired[Dict[str, ConnectorFilterValueTypedDict]]
+    values: Dict[str, ConnectorFilterValueTypedDict]
 
 
 class ConnectorFiltersConfigSync(BaseModel):
-    values: Optional[Dict[str, ConnectorFilterValue]] = None
-
-    @model_serializer(mode="wrap")
-    def serialize_model(self, handler):
-        optional_fields = set(["values"])
-        serialized = handler(self)
-        m = {}
-
-        for n, f in type(self).model_fields.items():
-            k = f.alias or n
-            val = serialized.get(k, serialized.get(n))
-
-            if val != UNSET_SENTINEL:
-                if val is not None or k not in optional_fields:
-                    m[k] = val
-
-        return m
+    values: Dict[str, ConnectorFilterValue]
 
 
 class IndexingTypedDict(TypedDict):
-    values: NotRequired[Dict[str, ConnectorFilterValueTypedDict]]
+    values: Dict[str, ConnectorFilterValueTypedDict]
 
 
 class Indexing(BaseModel):
-    values: Optional[Dict[str, ConnectorFilterValue]] = None
-
-    @model_serializer(mode="wrap")
-    def serialize_model(self, handler):
-        optional_fields = set(["values"])
-        serialized = handler(self)
-        m = {}
-
-        for n, f in type(self).model_fields.items():
-            k = f.alias or n
-            val = serialized.get(k, serialized.get(n))
-
-            if val != UNSET_SENTINEL:
-                if val is not None or k not in optional_fields:
-                    m[k] = val
-
-        return m
+    values: Dict[str, ConnectorFilterValue]
 
 
 class ConnectorFiltersConfigTypedDict(TypedDict):

@@ -40,6 +40,11 @@ class SemanticSearchHitTypedDict(TypedDict):
     `record_summary` (whole-record semantic summary — `block_index` is `null` for these hits).
 
     """
+    block_sub_type: NotRequired[str]
+    r"""What a text block is within its document, when the parser recorded it: `heading`,
+    `paragraph`, `list_item`, `quote`, `code`... Absent when it did not.
+
+    """
     block_index: NotRequired[Nullable[int]]
     qualified_name: NotRequired[str]
     r"""For a block of source code, the symbol it holds, written `kind:Scope.name` (for example
@@ -107,6 +112,12 @@ class SemanticSearchHit(BaseModel):
 
     """
 
+    block_sub_type: Optional[str] = None
+    r"""What a text block is within its document, when the parser recorded it: `heading`,
+    `paragraph`, `list_item`, `quote`, `code`... Absent when it did not.
+
+    """
+
     block_index: OptionalNullable[int] = UNSET
 
     qualified_name: Optional[str] = None
@@ -159,6 +170,7 @@ class SemanticSearchHit(BaseModel):
                 "content",
                 "virtual_record_id",
                 "block_type",
+                "block_sub_type",
                 "block_index",
                 "qualified_name",
                 "distanceFromMatch",

@@ -48,7 +48,10 @@ class PatWithSecretTypedDict(TypedDict):
     token's by its owner. Search, chat, agent chat and every record read by
     id stay inside it, and inside the connecting user's own permissions.
     Omit it for everything the user can see. Sent, it must name at least one id and at
-    most 50 in all, since it is signed into every token the app gets.
+    most 50 in all, since it is signed into every token the app gets. A
+    personal access token's owner can change its limit later with
+    `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+    signed one, is then what the token can reach.
 
     """
 
@@ -102,7 +105,10 @@ class PatWithSecret(BaseModel):
     token's by its owner. Search, chat, agent chat and every record read by
     id stay inside it, and inside the connecting user's own permissions.
     Omit it for everything the user can see. Sent, it must name at least one id and at
-    most 50 in all, since it is signed into every token the app gets.
+    most 50 in all, since it is signed into every token the app gets. A
+    personal access token's owner can change its limit later with
+    `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+    signed one, is then what the token can reach.
 
     """
 

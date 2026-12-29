@@ -149,6 +149,8 @@ class StoredAgentConversationTypedDict(TypedDict):
         List[StoredAgentConversationConversationErrorTypedDict]
     ]
     conversation_source: NotRequired[StoredAgentConversationConversationSource]
+    rev: NotRequired[int]
+    r"""The conversation's change counter; it goes up each time the conversation changes."""
     last_activity_at: NotRequired[int]
     created_at: NotRequired[datetime]
     updated_at: NotRequired[datetime]
@@ -212,6 +214,9 @@ class StoredAgentConversation(BaseModel):
         pydantic.Field(alias="conversationSource"),
     ] = None
 
+    rev: Optional[int] = None
+    r"""The conversation's change counter; it goes up each time the conversation changes."""
+
     last_activity_at: Annotated[
         Optional[int], pydantic.Field(alias="lastActivityAt")
     ] = None
@@ -245,6 +250,7 @@ class StoredAgentConversation(BaseModel):
                 "deletedBy",
                 "conversationErrors",
                 "conversationSource",
+                "rev",
                 "lastActivityAt",
                 "createdAt",
                 "updatedAt",

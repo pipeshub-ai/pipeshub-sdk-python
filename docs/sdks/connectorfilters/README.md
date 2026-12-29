@@ -12,28 +12,34 @@ Dynamic filter options for selecting which data to sync
 
 ## get_connector_filters
 
-Get available filter options for a connector.<br><br>
-<b>Overview:</b><br>
+Get available filter options for a connector.
+
+**Overview:**
+
 Returns filter fields that can be used to limit what data is synced.
 For example, a Google Drive connector might offer filters for
-specific folders or file types.<br><br>
-<b>Dynamic Filters:</b><br>
-Some filter fields have <code>dynamic: true</code> (i.e.
-<code>optionSourceType: dynamic</code>), meaning their options are
+specific folders or file types.
+
+**Dynamic Filters:**
+
+Some filter fields have `dynamic: true` (i.e.
+`optionSourceType: dynamic`), meaning their options are
 loaded separately via the filter options endpoint.
 For such fields, call
-<code>GET /connectors/{connectorId}/filters/{filterKey}/options</code>.
+`GET /connectors/{connectorId}/filters/{filterKey}/options`.
 When scoping options to a specific parent (e.g. GitLab projects within
 a selected group), pass the parent paths via the
-<code>contextGroupPath</code> query parameter on that endpoint.<br><br>
-<b>Which connectors answer:</b><br>
-An <code>OAUTH</code> connector answers once it has completed sign-in. A connector with
-any other auth type (<code>API_TOKEN</code>, <code>BEARER_TOKEN</code>,
-<code>OAUTH_ADMIN_CONSENT</code>, <code>BASIC_AUTH</code>, <code>ACCESS_KEY</code>,
-<code>ACCOUNT_KEY</code>, <code>CONNECTION_STRING</code>, <code>ENTRA_ID</code>, <code>CUSTOM</code>) answers once its settings,
-including the auth section, are saved. A <code>NONE</code> connector (for example RSS)
+`contextGroupPath` query parameter on that endpoint.
+
+**Which connectors answer:**
+
+An `OAUTH` connector answers once it has completed sign-in. A connector with
+any other auth type (`API_TOKEN`, `BEARER_TOKEN`,
+`OAUTH_ADMIN_CONSENT`, `BASIC_AUTH`, `ACCESS_KEY`,
+`KEY_PAIR`, `IAM_ROLE`, `ACCOUNT_KEY`, `CONNECTION_STRING`, `ENTRA_ID`, `CUSTOM`) answers once its settings,
+including the auth section, are saved. A `NONE` connector (for example RSS)
 needs saved settings but no auth section. Otherwise the request is refused with
-<code>400</code>.
+`400`.
 
 
 ### Example Usage
@@ -73,25 +79,29 @@ with Pipeshub(
 | Error Type                  | Status Code                 | Content Type                |
 | --------------------------- | --------------------------- | --------------------------- |
 | errors.ErrorResponse        | 400, 401, 403, 404          | application/json            |
-| errors.ErrorResponse        | 500                         | application/json            |
+| errors.ErrorResponse        | 500, 503                    | application/json            |
 | errors.PipeshubDefaultError | 4XX, 5XX                    | \*/\*                       |
 
 ## ~~save_connector_filters~~
 
-<b>Deprecated.</b> Save filters with
-<code>PUT /connectors/{connectorId}/config/filters-sync</code> instead, which is what the
-PipesHub app uses. That route takes <code>{sync?, filters?: {sync, indexing}}</code>. It ignores the
-flat <code>filters</code> map this one takes: the call still returns 200, but nothing is saved.
+**Deprecated.** Save filters with
+`PUT /connectors/{connectorId}/config/filters-sync` instead, which is what the
+PipesHub app uses. That route takes `{sync?, filters?: {sync, indexing}}`. It ignores the
+flat `filters` map this one takes: the call still returns 200, but nothing is saved.
 It also refuses while the connector is active, so disable it first.
-This endpoint will be removed in a future release.<br><br>
-What this endpoint saves goes to <code>filters.values</code>, which sync does not read:
-sync reads <code>filters.sync</code> and <code>filters.indexing</code>.<br><br>
-Save the user's filter selections for a connector.<br><br>
-<b>Request:</b><br>
-<code>filters</code> must hold at least one entry: <code>{"filters": {}}</code> is
-refused with <code>400</code>. The server stores whatever it is given under the
+This endpoint will be removed in a future release.
+
+What this endpoint saves goes to `filters.values`, which sync does not read:
+sync reads `filters.sync` and `filters.indexing`.
+
+Save the user's filter selections for a connector.
+
+**Request:**
+
+`filters` must hold at least one entry: `{"filters": {}}` is
+refused with `400`. The server stores whatever it is given under the
 connector's saved filter values without checking it against the filter schema.
-Use <code>PUT /connectors/{connectorId}/config/filters-sync</code> to save typed
+Use `PUT /connectors/{connectorId}/config/filters-sync` to save typed
 sync and indexing filters.
 
 
@@ -151,33 +161,46 @@ with Pipeshub(
 | Error Type                  | Status Code                 | Content Type                |
 | --------------------------- | --------------------------- | --------------------------- |
 | errors.ErrorResponse        | 400, 401, 403, 404, 409     | application/json            |
-| errors.ErrorResponse        | 500                         | application/json            |
+| errors.ErrorResponse        | 500, 503                    | application/json            |
 | errors.PipeshubDefaultError | 4XX, 5XX                    | \*/\*                       |
 
 ## get_filter_field_options
 
-Get options for a dynamic filter field with pagination.<br><br>
-<b>Overview:</b><br>
-For filters with <code>optionSourceType: dynamic</code>, options are loaded
+Get options for a dynamic filter field with pagination.
+
+**Overview:**
+
+For filters with `optionSourceType: dynamic`, options are loaded
 from the connected service. This supports pagination and search. The
 connector is started on demand with its saved credentials, so the
-connected service must be reachable.<br><br>
-<b>Scoped options (GitLab):</b><br>
-When fetching options for the <code>project_ids</code> filter key, pass
-one or more <code>contextGroupPath</code> query parameters to restrict
+connected service must be reachable.
+
+**Scoped options (GitLab):**
+
+When fetching options for the `project_ids` filter key, pass
+one or more `contextGroupPath` query parameters to restrict
 the returned repositories to those that belong to the specified GitLab
-group namespace paths (e.g. <code>myorg/team</code>). This is used to
+group namespace paths (e.g. `myorg/team`). This is used to
 populate the project filter after the user has selected groups. Other
-connectors accept and ignore both group path parameters.<br><br>
-<b>Examples:</b><br>
-<ul>
-<li>Google Drive folders list</li>
-<li>Slack channels list</li>
-<li>Confluence spaces list</li>
-<li>GitLab groups list (<code>filterKey=group_ids</code>)</li>
-<li>GitLab projects scoped to groups (<code>filterKey=project_ids&amp;contextGroupPath=myorg/team</code>)</li>
-</ul>
-Query parameters other than the six below are dropped without an error.
+connectors accept and ignore both group path parameters.
+
+**Examples:**
+
+- Google Drive folders list
+- Slack channels list
+- Confluence spaces list
+- GitLab groups list (`filterKey=group_ids`)
+- GitLab projects scoped to groups (`filterKey=project_ids&contextGroupPath=myorg/team`)
+
+**Labels of saved values:**
+
+Pass the values a filter has saved as repeated `ids` parameters to get their labels instead of a
+page of options, so a form can show them again (a renamed folder shows its new name). The answer holds one
+option per value that still names something, with that value as its `id`, and `missing`
+lists the values that name nothing any more. A connector that cannot look a filter's values up answers no
+options and no `missing`.
+
+Query parameters other than the seven below are dropped without an error.
 
 
 ### Example Usage
@@ -213,6 +236,7 @@ with Pipeshub(
 | `cursor`                                                                                                                                                                                                                                                                                                                                                            | *Optional[str]*                                                                                                                                                                                                                                                                                                                                                     | :heavy_minus_sign:                                                                                                                                                                                                                                                                                                                                                  | Cursor for cursor-based pagination, passed on to connectors that page by cursor                                                                                                                                                                                                                                                                                     |                                                                                                                                                                                                                                                                                                                                                                     |
 | `context_group_path`                                                                                                                                                                                                                                                                                                                                                | List[*str*]                                                                                                                                                                                                                                                                                                                                                         | :heavy_minus_sign:                                                                                                                                                                                                                                                                                                                                                  | One or more GitLab group namespace paths (e.g. `myorg/team`).<br/>When provided for the `project_ids` filter key, the returned<br/>options are scoped to repositories that belong to those groups.<br/>Repeat the parameter for multiple groups:<br/>`?contextGroupPath=groupA&contextGroupPath=groupB`. Blank values<br/>are dropped.<br/>                         |                                                                                                                                                                                                                                                                                                                                                                     |
 | `exclude_context_group_path`                                                                                                                                                                                                                                                                                                                                        | List[*str*]                                                                                                                                                                                                                                                                                                                                                         | :heavy_minus_sign:                                                                                                                                                                                                                                                                                                                                                  | One or more GitLab group namespace paths to exclude. When provided<br/>for the `project_ids` filter key, the returned options omit<br/>repositories that belong to those groups (used when the<br/>`group_ids` sync filter is `not_in`). Repeat the parameter for<br/>multiple groups:<br/>`?excludeContextGroupPath=groupA&excludeContextGroupPath=groupB`.<br/>Blank values are dropped.<br/> |                                                                                                                                                                                                                                                                                                                                                                     |
+| `ids`                                                                                                                                                                                                                                                                                                                                                               | List[*str*]                                                                                                                                                                                                                                                                                                                                                         | :heavy_minus_sign:                                                                                                                                                                                                                                                                                                                                                  | Saved values of this filter to look up instead of listing options,<br/>at most 100 (more is refused with `400`). Repeat the parameter:<br/>`?ids=123&ids=456`; the bracketed form `?ids[]=123&ids[]=456` is<br/>accepted too. Blank and repeated values are dropped.<br/>                                                                                           |                                                                                                                                                                                                                                                                                                                                                                     |
 | `retries`                                                                                                                                                                                                                                                                                                                                                           | [Optional[utils.RetryConfig]](../../models/utils/retryconfig.md)                                                                                                                                                                                                                                                                                                    | :heavy_minus_sign:                                                                                                                                                                                                                                                                                                                                                  | Configuration to override the default retry behavior of the client.                                                                                                                                                                                                                                                                                                 |                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### Response
@@ -221,8 +245,10 @@ with Pipeshub(
 
 ### Errors
 
-| Error Type                  | Status Code                 | Content Type                |
-| --------------------------- | --------------------------- | --------------------------- |
-| errors.ErrorResponse        | 400, 401, 403, 404          | application/json            |
-| errors.ErrorResponse        | 500                         | application/json            |
-| errors.PipeshubDefaultError | 4XX, 5XX                    | \*/\*                       |
+| Error Type                    | Status Code                   | Content Type                  |
+| ----------------------------- | ----------------------------- | ----------------------------- |
+| errors.ErrorResponse          | 400, 401, 403, 404, 409       | application/json              |
+| errors.RateLimitErrorResponse | 429                           | application/json              |
+| errors.ErrorResponse          | 429                           | application/json              |
+| errors.ErrorResponse          | 500, 502, 503, 504            | application/json              |
+| errors.PipeshubDefaultError   | 4XX, 5XX                      | \*/\*                         |

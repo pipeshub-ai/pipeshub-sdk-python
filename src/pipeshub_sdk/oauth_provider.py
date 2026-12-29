@@ -5,7 +5,7 @@ from pipeshub_sdk import errors, models, utils
 from pipeshub_sdk._hooks import HookContext
 from pipeshub_sdk.types import OptionalNullable, UNSET
 from pipeshub_sdk.utils.unmarshal_json_response import unmarshal_json_response
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Union
 
 
 class OAuthProvider(BaseSDK):
@@ -45,14 +45,19 @@ class OAuthProvider(BaseSDK):
         self,
         *,
         grant_type: models.GrantType,
+        claim_token: Optional[str] = None,
+        assertion: Optional[str] = None,
         code: Optional[str] = None,
         redirect_uri: Optional[str] = None,
         device_code: Optional[str] = None,
         client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
+        client_assertion_type: Optional[str] = None,
+        client_assertion: Optional[str] = None,
         refresh_token: Optional[str] = None,
         scope: Optional[str] = None,
         code_verifier: Optional[str] = None,
+        resource: Optional[Union[models.Resource, models.ResourceTypedDict]] = None,
         subject_token: Optional[str] = None,
         subject_token_type: Optional[str] = None,
         requested_subject: Optional[str] = None,
@@ -74,6 +79,16 @@ class OAuthProvider(BaseSDK):
         - `client_credentials`: Get tokens for machine-to-machine auth
         - `urn:ietf:params:oauth:grant-type:device_code`: Poll for the tokens of a device authorization
         (RFC 8628); answered `400` with `authorization_pending` until the user approves
+        - `urn:workos:agent-auth:grant-type:claim`: Poll for the token of an agent registration
+        (`POST /agent/identity`). **Sends `claim_token`, no `client_id`.** Answered `400` with
+        `authorization_pending` until the person approves, `slow_down` when polled sooner than
+        `interval`, `expired_token` when the registration is unknown, expired or past its 24 hour
+        window, `access_denied` when the person denied it or it was revoked, and `invalid_grant`
+        once the `claim_token` has been used. On approval: an access token (never a refresh
+        token) plus `identity_assertion` and `assertion_expires`.
+        - `urn:ietf:params:oauth:grant-type:jwt-bearer`: Exchange an `identity_assertion` for a fresh
+        access token (RFC 7523). **Sends `assertion`, no `client_id`.** No refresh token. Anything
+        wrong with the assertion, or with the registration or person behind it, is `400 invalid_grant`.
         - `refresh_token`: Get new access token using refresh token. The refresh token must have been issued to the presenting `client_id`; one issued to another client is rejected with `400 invalid_grant` and is left untouched (not rotated, not revoked).
         - `urn:ietf:params:oauth:grant-type:token-exchange`: Service-account
         delegation (RFC 8693). A service account exchanges its own token for
@@ -93,6 +108,8 @@ class OAuthProvider(BaseSDK):
         Can be provided via:
         - HTTP Basic auth: `Authorization: Basic base64(client_id:client_secret)`
         - Request body: `client_id` and `client_secret` parameters
+        - `private_key_jwt` (RFC 7523 Section 2.2), for a client whose `client_id` is a metadata
+        document URL declaring it: `client_assertion_type` and a signed `client_assertion`
 
         **PKCE Verification:**
         If authorization used PKCE, the `code_verifier` must be provided and will be
@@ -110,7 +127,15 @@ class OAuthProvider(BaseSDK):
             short-lived token that acts as one named person. Enterprise
             edition; kept in this enum because the request shape is the same
             wherever the grant is offered.
+            - `urn:workos:agent-auth:grant-type:claim`: An agent registered with
+            `POST /agent/identity` polls for the token its user approves. Sends
+            `claim_token` and no `client_id`. Offered when device login is.
+            - `urn:ietf:params:oauth:grant-type:jwt-bearer`: An agent exchanges the
+            `identity_assertion` it was given for a fresh access token (RFC 7523).
+            Sends `assertion` and no `client_id`. Offered when device login is.
 
+        :param claim_token: The `claim_token` from `POST /agent/identity` (claim grant only)
+        :param assertion: The `identity_assertion` a claim grant returned (jwt-bearer grant only)
         :param code: Authorization code (required for authorization_code grant)
         :param redirect_uri: Redirect URI (required for authorization_code grant)
         :param device_code: The `device_code` from `POST /oauth2/device_authorization` (required for the device_code
@@ -118,10 +143,26 @@ class OAuthProvider(BaseSDK):
 
         :param client_id: Client ID (can also be sent via Basic auth header, which then takes precedence)
         :param client_secret: Client secret (can also be sent via Basic auth header)
+        :param client_assertion_type: `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` when the client authenticates
+            with `client_assertion` (`private_key_jwt`, RFC 7523 Section 2.2)
+
+        :param client_assertion: A JWT the client signs with a key from its metadata document's `jwks_uri` or `jwks`
+            (`private_key_jwt`). Required, with `client_assertion_type`, on the authorization_code and
+            refresh_token grants of a client whose `client_id` is a metadata document URL declaring
+            `token_endpoint_auth_method: private_key_jwt`. `iss` and `sub` must be the `client_id`,
+            `aud` the token endpoint URL or the issuer, `exp` at most one hour after `iat` (or from
+            now), and `jti` unique. When `client_id` is left out it is read from `sub`.
+
         :param refresh_token: Refresh token (required for refresh_token grant)
         :param scope: Requested scopes (optional, defaults to original grant scopes)
         :param code_verifier: PKCE code verifier (RFC 7636). Required if code_challenge was used.
             Must be 43-128 characters from [A-Za-z0-9-._~]
+
+        :param resource: RFC 8707 resource indicator (authorization_code and refresh_token grants). This
+            instance's `/mcp` URL gets an access token whose `aud` is that URL, which `/mcp`
+            accepts; any other value is `400 invalid_target`. An authorization_code request
+            without it gets a token with no audience, as before. A refresh without it keeps the
+            audience of the refresh token; naming another resource is `400 invalid_target`.
 
         :param subject_token: The service token being exchanged (token-exchange grant only).
             This is the only authentication the grant has: no `client_id` or
@@ -152,14 +193,19 @@ class OAuthProvider(BaseSDK):
 
         request = models.OAuthTokenRequest(
             grant_type=grant_type,
+            claim_token=claim_token,
+            assertion=assertion,
             code=code,
             redirect_uri=redirect_uri,
             device_code=device_code,
             client_id=client_id,
             client_secret=client_secret,
+            client_assertion_type=client_assertion_type,
+            client_assertion=client_assertion,
             refresh_token=refresh_token,
             scope=scope,
             code_verifier=code_verifier,
+            resource=utils.unmarshal(resource, Optional[models.Resource]),
             subject_token=subject_token,
             subject_token_type=subject_token_type,
             requested_subject=requested_subject,
@@ -211,21 +257,25 @@ class OAuthProvider(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.OAuthTokenResponse, http_res)
         if utils.match_response(http_res, "400", "application/json"):
-            response_data = unmarshal_json_response(errors.BadRequestUnion, http_res)
-            raise errors.BadRequest(response_data, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OauthTokenBadRequestUnion, http_res
+            )
+            raise errors.OauthTokenBadRequest(response_data, http_res)
+        if utils.match_response(http_res, ["401", "429"], "application/json"):
             response_data = unmarshal_json_response(
                 errors.OAuthErrorResponseData, http_res
             )
             raise errors.OAuthErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "429", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
-            )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
-            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
-            raise errors.ErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(
+                errors.OauthTokenInternalServerErrorUnion, http_res
+            )
+            raise errors.OauthTokenInternalServerError(response_data, http_res)
+        if utils.match_response(http_res, "503", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OAuthErrorResponseData, http_res
+            )
+            raise errors.OAuthErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = utils.stream_to_text(http_res)
             raise errors.PipeshubDefaultError(
@@ -243,14 +293,19 @@ class OAuthProvider(BaseSDK):
         self,
         *,
         grant_type: models.GrantType,
+        claim_token: Optional[str] = None,
+        assertion: Optional[str] = None,
         code: Optional[str] = None,
         redirect_uri: Optional[str] = None,
         device_code: Optional[str] = None,
         client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
+        client_assertion_type: Optional[str] = None,
+        client_assertion: Optional[str] = None,
         refresh_token: Optional[str] = None,
         scope: Optional[str] = None,
         code_verifier: Optional[str] = None,
+        resource: Optional[Union[models.Resource, models.ResourceTypedDict]] = None,
         subject_token: Optional[str] = None,
         subject_token_type: Optional[str] = None,
         requested_subject: Optional[str] = None,
@@ -272,6 +327,16 @@ class OAuthProvider(BaseSDK):
         - `client_credentials`: Get tokens for machine-to-machine auth
         - `urn:ietf:params:oauth:grant-type:device_code`: Poll for the tokens of a device authorization
         (RFC 8628); answered `400` with `authorization_pending` until the user approves
+        - `urn:workos:agent-auth:grant-type:claim`: Poll for the token of an agent registration
+        (`POST /agent/identity`). **Sends `claim_token`, no `client_id`.** Answered `400` with
+        `authorization_pending` until the person approves, `slow_down` when polled sooner than
+        `interval`, `expired_token` when the registration is unknown, expired or past its 24 hour
+        window, `access_denied` when the person denied it or it was revoked, and `invalid_grant`
+        once the `claim_token` has been used. On approval: an access token (never a refresh
+        token) plus `identity_assertion` and `assertion_expires`.
+        - `urn:ietf:params:oauth:grant-type:jwt-bearer`: Exchange an `identity_assertion` for a fresh
+        access token (RFC 7523). **Sends `assertion`, no `client_id`.** No refresh token. Anything
+        wrong with the assertion, or with the registration or person behind it, is `400 invalid_grant`.
         - `refresh_token`: Get new access token using refresh token. The refresh token must have been issued to the presenting `client_id`; one issued to another client is rejected with `400 invalid_grant` and is left untouched (not rotated, not revoked).
         - `urn:ietf:params:oauth:grant-type:token-exchange`: Service-account
         delegation (RFC 8693). A service account exchanges its own token for
@@ -291,6 +356,8 @@ class OAuthProvider(BaseSDK):
         Can be provided via:
         - HTTP Basic auth: `Authorization: Basic base64(client_id:client_secret)`
         - Request body: `client_id` and `client_secret` parameters
+        - `private_key_jwt` (RFC 7523 Section 2.2), for a client whose `client_id` is a metadata
+        document URL declaring it: `client_assertion_type` and a signed `client_assertion`
 
         **PKCE Verification:**
         If authorization used PKCE, the `code_verifier` must be provided and will be
@@ -308,7 +375,15 @@ class OAuthProvider(BaseSDK):
             short-lived token that acts as one named person. Enterprise
             edition; kept in this enum because the request shape is the same
             wherever the grant is offered.
+            - `urn:workos:agent-auth:grant-type:claim`: An agent registered with
+            `POST /agent/identity` polls for the token its user approves. Sends
+            `claim_token` and no `client_id`. Offered when device login is.
+            - `urn:ietf:params:oauth:grant-type:jwt-bearer`: An agent exchanges the
+            `identity_assertion` it was given for a fresh access token (RFC 7523).
+            Sends `assertion` and no `client_id`. Offered when device login is.
 
+        :param claim_token: The `claim_token` from `POST /agent/identity` (claim grant only)
+        :param assertion: The `identity_assertion` a claim grant returned (jwt-bearer grant only)
         :param code: Authorization code (required for authorization_code grant)
         :param redirect_uri: Redirect URI (required for authorization_code grant)
         :param device_code: The `device_code` from `POST /oauth2/device_authorization` (required for the device_code
@@ -316,10 +391,26 @@ class OAuthProvider(BaseSDK):
 
         :param client_id: Client ID (can also be sent via Basic auth header, which then takes precedence)
         :param client_secret: Client secret (can also be sent via Basic auth header)
+        :param client_assertion_type: `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` when the client authenticates
+            with `client_assertion` (`private_key_jwt`, RFC 7523 Section 2.2)
+
+        :param client_assertion: A JWT the client signs with a key from its metadata document's `jwks_uri` or `jwks`
+            (`private_key_jwt`). Required, with `client_assertion_type`, on the authorization_code and
+            refresh_token grants of a client whose `client_id` is a metadata document URL declaring
+            `token_endpoint_auth_method: private_key_jwt`. `iss` and `sub` must be the `client_id`,
+            `aud` the token endpoint URL or the issuer, `exp` at most one hour after `iat` (or from
+            now), and `jti` unique. When `client_id` is left out it is read from `sub`.
+
         :param refresh_token: Refresh token (required for refresh_token grant)
         :param scope: Requested scopes (optional, defaults to original grant scopes)
         :param code_verifier: PKCE code verifier (RFC 7636). Required if code_challenge was used.
             Must be 43-128 characters from [A-Za-z0-9-._~]
+
+        :param resource: RFC 8707 resource indicator (authorization_code and refresh_token grants). This
+            instance's `/mcp` URL gets an access token whose `aud` is that URL, which `/mcp`
+            accepts; any other value is `400 invalid_target`. An authorization_code request
+            without it gets a token with no audience, as before. A refresh without it keeps the
+            audience of the refresh token; naming another resource is `400 invalid_target`.
 
         :param subject_token: The service token being exchanged (token-exchange grant only).
             This is the only authentication the grant has: no `client_id` or
@@ -350,14 +441,19 @@ class OAuthProvider(BaseSDK):
 
         request = models.OAuthTokenRequest(
             grant_type=grant_type,
+            claim_token=claim_token,
+            assertion=assertion,
             code=code,
             redirect_uri=redirect_uri,
             device_code=device_code,
             client_id=client_id,
             client_secret=client_secret,
+            client_assertion_type=client_assertion_type,
+            client_assertion=client_assertion,
             refresh_token=refresh_token,
             scope=scope,
             code_verifier=code_verifier,
+            resource=utils.unmarshal(resource, Optional[models.Resource]),
             subject_token=subject_token,
             subject_token_type=subject_token_type,
             requested_subject=requested_subject,
@@ -409,21 +505,25 @@ class OAuthProvider(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.OAuthTokenResponse, http_res)
         if utils.match_response(http_res, "400", "application/json"):
-            response_data = unmarshal_json_response(errors.BadRequestUnion, http_res)
-            raise errors.BadRequest(response_data, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OauthTokenBadRequestUnion, http_res
+            )
+            raise errors.OauthTokenBadRequest(response_data, http_res)
+        if utils.match_response(http_res, ["401", "429"], "application/json"):
             response_data = unmarshal_json_response(
                 errors.OAuthErrorResponseData, http_res
             )
             raise errors.OAuthErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "429", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
-            )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
-            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
-            raise errors.ErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(
+                errors.OauthTokenInternalServerErrorUnion, http_res
+            )
+            raise errors.OauthTokenInternalServerError(response_data, http_res)
+        if utils.match_response(http_res, "503", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OAuthErrorResponseData, http_res
+            )
+            raise errors.OAuthErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = await utils.stream_to_text_async(http_res)
             raise errors.PipeshubDefaultError(
@@ -441,8 +541,8 @@ class OAuthProvider(BaseSDK):
         self,
         *,
         token: str,
-        client_id: str,
         token_type_hint: Optional[models.OAuthRevokeRequestTokenTypeHint] = None,
+        client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
@@ -461,13 +561,26 @@ class OAuthProvider(BaseSDK):
         - User revokes app access from account settings
         - Security incident response
 
+        An agent identity assertion, or an access token issued by the agent grants, needs no
+        `client_id`: revoking it also revokes the agent registration behind it, so the agent can
+        no longer get new access tokens.
+
+        **Client Authentication:** `Authorization: Basic base64(client_id:client_secret)`
+        (client_secret_basic), or `client_id` and `client_secret` in the body (client_secret_post).
+        Credentials in both the header and the body must match, or the request is refused
+        with `400 invalid_request`. An agent credential is revoked before any client
+        authentication, so this check does not apply to it.
+
         **Note:** Returns 200 OK even if token was already revoked or invalid
         (per RFC 7009, to prevent token enumeration).
 
 
         :param token: The token to revoke
-        :param client_id: Client ID
         :param token_type_hint: Hint about token type (optional, improves performance)
+        :param client_id: Client ID. Required, here or in the `Authorization: Basic` header, unless `token` is an agent
+            identity assertion or an access token issued under an agent registration, which are their own
+            credential.
+
         :param client_secret: Client secret. Required for a confidential client (missing or empty: `401 invalid_client`);
             a public client, such as the first-party device app, is identified by `client_id` alone. A
             wrong secret is `401 invalid_client`.
@@ -540,21 +653,23 @@ class OAuthProvider(BaseSDK):
         if utils.match_response(http_res, "200", "*"):
             return
         if utils.match_response(http_res, "400", "application/json"):
-            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
-            raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OauthRevokeBadRequestUnion, http_res
+            )
+            raise errors.OauthRevokeBadRequest(response_data, http_res)
+        if utils.match_response(http_res, ["401", "429"], "application/json"):
             response_data = unmarshal_json_response(
                 errors.OAuthErrorResponseData, http_res
             )
             raise errors.OAuthErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "429", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
-            )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "503", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OAuthErrorResponseData, http_res
+            )
+            raise errors.OAuthErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = utils.stream_to_text(http_res)
             raise errors.PipeshubDefaultError(
@@ -572,8 +687,8 @@ class OAuthProvider(BaseSDK):
         self,
         *,
         token: str,
-        client_id: str,
         token_type_hint: Optional[models.OAuthRevokeRequestTokenTypeHint] = None,
+        client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
@@ -592,13 +707,26 @@ class OAuthProvider(BaseSDK):
         - User revokes app access from account settings
         - Security incident response
 
+        An agent identity assertion, or an access token issued by the agent grants, needs no
+        `client_id`: revoking it also revokes the agent registration behind it, so the agent can
+        no longer get new access tokens.
+
+        **Client Authentication:** `Authorization: Basic base64(client_id:client_secret)`
+        (client_secret_basic), or `client_id` and `client_secret` in the body (client_secret_post).
+        Credentials in both the header and the body must match, or the request is refused
+        with `400 invalid_request`. An agent credential is revoked before any client
+        authentication, so this check does not apply to it.
+
         **Note:** Returns 200 OK even if token was already revoked or invalid
         (per RFC 7009, to prevent token enumeration).
 
 
         :param token: The token to revoke
-        :param client_id: Client ID
         :param token_type_hint: Hint about token type (optional, improves performance)
+        :param client_id: Client ID. Required, here or in the `Authorization: Basic` header, unless `token` is an agent
+            identity assertion or an access token issued under an agent registration, which are their own
+            credential.
+
         :param client_secret: Client secret. Required for a confidential client (missing or empty: `401 invalid_client`);
             a public client, such as the first-party device app, is identified by `client_id` alone. A
             wrong secret is `401 invalid_client`.
@@ -671,21 +799,23 @@ class OAuthProvider(BaseSDK):
         if utils.match_response(http_res, "200", "*"):
             return
         if utils.match_response(http_res, "400", "application/json"):
-            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
-            raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OauthRevokeBadRequestUnion, http_res
+            )
+            raise errors.OauthRevokeBadRequest(response_data, http_res)
+        if utils.match_response(http_res, ["401", "429"], "application/json"):
             response_data = unmarshal_json_response(
                 errors.OAuthErrorResponseData, http_res
             )
             raise errors.OAuthErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "429", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
-            )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "503", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OAuthErrorResponseData, http_res
+            )
+            raise errors.OAuthErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = await utils.stream_to_text_async(http_res)
             raise errors.PipeshubDefaultError(
@@ -703,8 +833,8 @@ class OAuthProvider(BaseSDK):
         self,
         *,
         token: str,
-        client_id: str,
         token_type_hint: Optional[models.OAuthIntrospectRequestTokenTypeHint] = None,
+        client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
@@ -725,14 +855,20 @@ class OAuthProvider(BaseSDK):
         **Response:**
         - Active token: Returns `active: true` with token metadata
         - Invalid/expired/revoked token: Returns only `active: false`
+        - PipesHub could not read the token: `503 temporarily_unavailable`; keep the token and retry
+
+        **Client Authentication:** `Authorization: Basic base64(client_id:client_secret)`
+        (client_secret_basic), or `client_id` and `client_secret` in the body (client_secret_post).
+        Credentials in both the header and the body must match, or the request is refused
+        with `400 invalid_request`.
 
 
         :param token: The token to introspect
-        :param client_id: Client ID
         :param token_type_hint: Hint about token type
-        :param client_secret: Client secret. Not checked by the validator, but client authentication cannot succeed
-            without it: when it is missing the route answers `{active: false}` even for a live token, for public and confidential clients
-            alike. A wrong secret is `401 invalid_client`.
+        :param client_id: Client ID. Required here or in the `Authorization: Basic` header (missing in both - `401 invalid_client`).
+
+        :param client_secret: Client secret, here or in the `Authorization: Basic` header. Required for a confidential client
+            (missing or wrong - `401 invalid_client`); a public client sends only `client_id`.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -802,21 +938,23 @@ class OAuthProvider(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.OAuthIntrospectResponse, http_res)
         if utils.match_response(http_res, "400", "application/json"):
-            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
-            raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OauthIntrospectBadRequestUnion, http_res
+            )
+            raise errors.OauthIntrospectBadRequest(response_data, http_res)
+        if utils.match_response(http_res, ["401", "429"], "application/json"):
             response_data = unmarshal_json_response(
                 errors.OAuthErrorResponseData, http_res
             )
             raise errors.OAuthErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "429", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
-            )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "503", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OAuthErrorResponseData, http_res
+            )
+            raise errors.OAuthErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = utils.stream_to_text(http_res)
             raise errors.PipeshubDefaultError(
@@ -834,8 +972,8 @@ class OAuthProvider(BaseSDK):
         self,
         *,
         token: str,
-        client_id: str,
         token_type_hint: Optional[models.OAuthIntrospectRequestTokenTypeHint] = None,
+        client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
@@ -856,14 +994,20 @@ class OAuthProvider(BaseSDK):
         **Response:**
         - Active token: Returns `active: true` with token metadata
         - Invalid/expired/revoked token: Returns only `active: false`
+        - PipesHub could not read the token: `503 temporarily_unavailable`; keep the token and retry
+
+        **Client Authentication:** `Authorization: Basic base64(client_id:client_secret)`
+        (client_secret_basic), or `client_id` and `client_secret` in the body (client_secret_post).
+        Credentials in both the header and the body must match, or the request is refused
+        with `400 invalid_request`.
 
 
         :param token: The token to introspect
-        :param client_id: Client ID
         :param token_type_hint: Hint about token type
-        :param client_secret: Client secret. Not checked by the validator, but client authentication cannot succeed
-            without it: when it is missing the route answers `{active: false}` even for a live token, for public and confidential clients
-            alike. A wrong secret is `401 invalid_client`.
+        :param client_id: Client ID. Required here or in the `Authorization: Basic` header (missing in both - `401 invalid_client`).
+
+        :param client_secret: Client secret, here or in the `Authorization: Basic` header. Required for a confidential client
+            (missing or wrong - `401 invalid_client`); a public client sends only `client_id`.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -933,21 +1077,23 @@ class OAuthProvider(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.OAuthIntrospectResponse, http_res)
         if utils.match_response(http_res, "400", "application/json"):
-            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
-            raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OauthIntrospectBadRequestUnion, http_res
+            )
+            raise errors.OauthIntrospectBadRequest(response_data, http_res)
+        if utils.match_response(http_res, ["401", "429"], "application/json"):
             response_data = unmarshal_json_response(
                 errors.OAuthErrorResponseData, http_res
             )
             raise errors.OAuthErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "429", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
-            )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "503", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OAuthErrorResponseData, http_res
+            )
+            raise errors.OAuthErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = await utils.stream_to_text_async(http_res)
             raise errors.PipeshubDefaultError(

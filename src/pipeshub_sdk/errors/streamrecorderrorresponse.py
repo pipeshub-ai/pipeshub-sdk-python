@@ -4,13 +4,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import httpx
 from pipeshub_sdk.errors import PipeshubError
+from pipeshub_sdk.models import (
+    streamrecorderrorresponse as models_streamrecorderrorresponse,
+)
 from pipeshub_sdk.types import BaseModel
 from typing import Optional
 
 
 class StreamRecordErrorResponseData(BaseModel):
-    error: str
-    r"""Human-readable error message from the gateway or downstream stream service"""
+    error: models_streamrecorderrorresponse.Error
+    r"""Human-readable error message from the gateway or downstream stream service. A failed PDF
+    conversion answers an object with the message and why it failed instead.
+
+    """
 
 
 @dataclass(unsafe_hash=True)

@@ -35,6 +35,10 @@ class UpdateRecordResponseSchemaRecordTypedDict(TypedDict):
     external_revision_id: NotRequired[Nullable[str]]
     external_root_group_id: NotRequired[Nullable[str]]
     record_group_id: NotRequired[Nullable[str]]
+    root_record_group_id: NotRequired[Nullable[str]]
+    r"""The top-most record group of the record's chain, or `null` when the caller may not read it.
+
+    """
     version: NotRequired[Nullable[float]]
     connector_name: NotRequired[Nullable[str]]
     mime_type: NotRequired[Nullable[str]]
@@ -45,6 +49,7 @@ class UpdateRecordResponseSchemaRecordTypedDict(TypedDict):
     is_deleted: NotRequired[Nullable[bool]]
     is_archived: NotRequired[Nullable[bool]]
     is_vlm_ocr_processed: NotRequired[Nullable[bool]]
+    r"""True when the last indexing sent the whole document to OCR (a scanned file); pages OCR could not read are named in indexingNote. False for a document read from its text layer, including one with a few pages read by OCR, after a re-index that read the text layer, and on a new record before it is first indexed. Null or absent on a record stored without the field."""
     deleted_by_user_id: NotRequired[Nullable[str]]
     restored_at_timestamp: NotRequired[int]
     r"""When the record was last brought back from the trash. Absent if it never was."""
@@ -85,6 +90,7 @@ class UpdateRecordResponseSchemaRecordTypedDict(TypedDict):
     is_dependent_node: NotRequired[Nullable[bool]]
     parent_node_id: NotRequired[Nullable[str]]
     hide_weburl: NotRequired[Nullable[bool]]
+    r"""True when the record's link in its source system must not be shown or opened (for example a storage console link or a local path). The response still carries webUrl; a client that honours this flag shows no external link for the record (where PipesHub can show the record itself, the client may offer that instead). Absent or false: the link may be shown."""
     is_internal: NotRequired[Nullable[bool]]
     md5_checksum: NotRequired[Nullable[str]]
     size_in_bytes: NotRequired[Nullable[float]]
@@ -114,6 +120,12 @@ class UpdateRecordResponseSchemaRecordTypedDict(TypedDict):
     that it names (`linksTo`) by web address or issue key, across connectors,
     limited to records the caller may read, at most 10 per relation. For a
     connected app with a limit, only records inside it. Absent when there are none.
+
+    """
+    header_details: NotRequired[List[str]]
+    r"""On `records` entries only: what the record's own source metadata says of it, one fact per
+    line, as the assistant reads it in the record's header (for example its status or the
+    version number its source gives it). Read from this record alone. Absent when there is none.
 
     """
     id: NotRequired[str]
@@ -186,6 +198,13 @@ class UpdateRecordResponseSchemaRecord(BaseModel):
         OptionalNullable[str], pydantic.Field(alias="recordGroupId")
     ] = UNSET
 
+    root_record_group_id: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="rootRecordGroupId")
+    ] = UNSET
+    r"""The top-most record group of the record's chain, or `null` when the caller may not read it.
+
+    """
+
     version: OptionalNullable[float] = UNSET
 
     connector_name: Annotated[
@@ -221,6 +240,7 @@ class UpdateRecordResponseSchemaRecord(BaseModel):
     is_vlm_ocr_processed: Annotated[
         OptionalNullable[bool], pydantic.Field(alias="isVLMOcrProcessed")
     ] = UNSET
+    r"""True when the last indexing sent the whole document to OCR (a scanned file); pages OCR could not read are named in indexingNote. False for a document read from its text layer, including one with a few pages read by OCR, after a re-index that read the text layer, and on a new record before it is first indexed. Null or absent on a record stored without the field."""
 
     deleted_by_user_id: Annotated[
         OptionalNullable[str], pydantic.Field(alias="deletedByUserId")
@@ -335,6 +355,7 @@ class UpdateRecordResponseSchemaRecord(BaseModel):
     hide_weburl: Annotated[
         OptionalNullable[bool], pydantic.Field(alias="hideWeburl")
     ] = UNSET
+    r"""True when the record's link in its source system must not be shown or opened (for example a storage console link or a local path). The response still carries webUrl; a client that honours this flag shows no external link for the record (where PipesHub can show the record itself, the client may offer that instead). Absent or false: the link may be shown."""
 
     is_internal: Annotated[
         OptionalNullable[bool], pydantic.Field(alias="isInternal")
@@ -394,6 +415,15 @@ class UpdateRecordResponseSchemaRecord(BaseModel):
 
     """
 
+    header_details: Annotated[
+        Optional[List[str]], pydantic.Field(alias="headerDetails")
+    ] = None
+    r"""On `records` entries only: what the record's own source metadata says of it, one fact per
+    line, as the assistant reads it in the record's header (for example its status or the
+    version number its source gives it). Read from this record alone. Absent when there is none.
+
+    """
+
     id: Optional[str] = None
     r"""Record ID."""
 
@@ -439,6 +469,7 @@ class UpdateRecordResponseSchemaRecord(BaseModel):
                 "externalRevisionId",
                 "externalRootGroupId",
                 "recordGroupId",
+                "rootRecordGroupId",
                 "version",
                 "connectorName",
                 "mimeType",
@@ -485,6 +516,7 @@ class UpdateRecordResponseSchemaRecord(BaseModel):
                 "location",
                 "statusSummary",
                 "linkedRecords",
+                "headerDetails",
                 "id",
                 "_key",
                 "graphDocumentId",
@@ -509,6 +541,7 @@ class UpdateRecordResponseSchemaRecord(BaseModel):
                 "externalRevisionId",
                 "externalRootGroupId",
                 "recordGroupId",
+                "rootRecordGroupId",
                 "version",
                 "connectorName",
                 "mimeType",

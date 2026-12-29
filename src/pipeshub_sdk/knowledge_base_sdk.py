@@ -311,6 +311,7 @@ class KnowledgeBaseSDK(BaseSDK):
         **Overview:**
 
         Returns knowledge bases where the user has at least READER permission. Results include the user's role for each KB.
+        A connected app with a knowledge limit gets only the knowledge bases its limit names whole, and the totals count only those.
 
         **Filtering:**
 
@@ -473,6 +474,7 @@ class KnowledgeBaseSDK(BaseSDK):
         **Overview:**
 
         Returns knowledge bases where the user has at least READER permission. Results include the user's role for each KB.
+        A connected app with a knowledge limit gets only the knowledge bases its limit names whole, and the totals count only those.
 
         **Filtering:**
 
@@ -1144,6 +1146,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Request:** only the `kbId` path parameter is read; any query string or body is ignored.
 
+        **Scope:** `kb:delete`. The default scope set of a new personal access token leaves it
+        out; ask for it when creating the token.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -1261,6 +1266,9 @@ class KnowledgeBaseSDK(BaseSDK):
         **Warning:** This action is irreversible. Consider exporting data before deletion.
 
         **Request:** only the `kbId` path parameter is read; any query string or body is ignored.
+
+        **Scope:** `kb:delete`. The default scope set of a new personal access token leaves it
+        out; ask for it when creating the token.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -1382,6 +1390,11 @@ class KnowledgeBaseSDK(BaseSDK):
 
         A record that does not exist, one the caller has no access to and one that is in the
         trash all answer `404` with the same message, so a record's existence is not revealed.
+
+        **Opening content.** A request that carries the header `X-Record-Content-Open: 1` is
+        the first call of a content open. For a record from a connected source it also refuses
+        what the content route would refuse: `404` when the connector no longer exists and
+        `409` when it is disabled. Without the header the answer is unchanged.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -1508,6 +1521,11 @@ class KnowledgeBaseSDK(BaseSDK):
         A record that does not exist, one the caller has no access to and one that is in the
         trash all answer `404` with the same message, so a record's existence is not revealed.
 
+        **Opening content.** A request that carries the header `X-Record-Content-Open: 1` is
+        the first call of a content open. For a record from a connected source it also refuses
+        what the content route would refuse: `404` when the connector no longer exists and
+        `409` when it is disabled. Without the header the answer is unchanged.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -1633,7 +1651,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Renaming:**
 
-        Send `recordName` as a multipart field or in a JSON body. There is no length limit.
+        Send `recordName` as a multipart field or in a JSON body, at most 255 characters. When the
+        record is a folder, the name follows the rules of the folder routes: no `/` or `\`, not
+        `.` or `..`, and not the name of another folder in the same place (`409`).
         A request with no body, an empty JSON object or an empty `recordName` changes nothing
         and still answers `200`. In a JSON body the name is trimmed first (so a blank name is
         read as empty and changes nothing); in a multipart form it is not, and a blank name
@@ -1642,9 +1662,19 @@ class KnowledgeBaseSDK(BaseSDK):
         **Updating file content:**
 
         Include a new file in a multipart request to replace the existing content. The file
-        extension must match the original: a file with another extension is answered `500`,
-        not `400`. When a file is sent, `recordName` is ignored and the record is named after
-        the file (without its extension).
+        extension must match the original: a file with another extension is answered `400`
+        with storage's sentence. The record keeps the `recordName` sent with the file; without
+        one it is named after the file (without its extension). When the name is taken or
+        storage refuses the new file, the record and its file are left as they were. A file within this route's limit but over storage's own is
+        answered `413` by storage after the handler runs, with storage's sentence.
+
+        A file whose leading bytes do not match its own type, or the type the record is
+        served as, is answered `400` before anything is stored. Only PNG, JPEG, GIF, WebP, PDF,
+        DOC, XLS, PPT, DOCX, XLSX and PPTX are checked; other types, including macro-enabled
+        and template Office files, are not. Office files are checked by their container header
+        only (ZIP for DOCX, XLSX and PPTX; OLE for DOC, XLS and PPT), not by their format or
+        contents. When the record's own type is one of the checked types, the new file is
+        stored under that type instead of the MIME type the client sent.
 
         **Side effects:**
 
@@ -1668,10 +1698,10 @@ class KnowledgeBaseSDK(BaseSDK):
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param record_id: Record ID
-        :param record_name: New name for the record. Ignored when `file` is sent. Must not contain
+        :param record_name: New name for the record. Without it, a new `file` names the record. Must not contain
             HTML, an inline event handler or a printf-style format specifier.
 
-        :param file: Replacement file content; at most one file, with the stored file's extension.
+        :param file: Replacement file content; at most one file, not empty, with the stored file's extension.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -1751,11 +1781,13 @@ class KnowledgeBaseSDK(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.UpdateRecordResponseSchema, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res,
+            ["400", "401", "403", "404", "409", "413", "424"],
+            "application/json",
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["500", "503"], "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1802,7 +1834,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Renaming:**
 
-        Send `recordName` as a multipart field or in a JSON body. There is no length limit.
+        Send `recordName` as a multipart field or in a JSON body, at most 255 characters. When the
+        record is a folder, the name follows the rules of the folder routes: no `/` or `\`, not
+        `.` or `..`, and not the name of another folder in the same place (`409`).
         A request with no body, an empty JSON object or an empty `recordName` changes nothing
         and still answers `200`. In a JSON body the name is trimmed first (so a blank name is
         read as empty and changes nothing); in a multipart form it is not, and a blank name
@@ -1811,9 +1845,19 @@ class KnowledgeBaseSDK(BaseSDK):
         **Updating file content:**
 
         Include a new file in a multipart request to replace the existing content. The file
-        extension must match the original: a file with another extension is answered `500`,
-        not `400`. When a file is sent, `recordName` is ignored and the record is named after
-        the file (without its extension).
+        extension must match the original: a file with another extension is answered `400`
+        with storage's sentence. The record keeps the `recordName` sent with the file; without
+        one it is named after the file (without its extension). When the name is taken or
+        storage refuses the new file, the record and its file are left as they were. A file within this route's limit but over storage's own is
+        answered `413` by storage after the handler runs, with storage's sentence.
+
+        A file whose leading bytes do not match its own type, or the type the record is
+        served as, is answered `400` before anything is stored. Only PNG, JPEG, GIF, WebP, PDF,
+        DOC, XLS, PPT, DOCX, XLSX and PPTX are checked; other types, including macro-enabled
+        and template Office files, are not. Office files are checked by their container header
+        only (ZIP for DOCX, XLSX and PPTX; OLE for DOC, XLS and PPT), not by their format or
+        contents. When the record's own type is one of the checked types, the new file is
+        stored under that type instead of the MIME type the client sent.
 
         **Side effects:**
 
@@ -1837,10 +1881,10 @@ class KnowledgeBaseSDK(BaseSDK):
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param record_id: Record ID
-        :param record_name: New name for the record. Ignored when `file` is sent. Must not contain
+        :param record_name: New name for the record. Without it, a new `file` names the record. Must not contain
             HTML, an inline event handler or a printf-style format specifier.
 
-        :param file: Replacement file content; at most one file, with the stored file's extension.
+        :param file: Replacement file content; at most one file, not empty, with the stored file's extension.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -1920,11 +1964,13 @@ class KnowledgeBaseSDK(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.UpdateRecordResponseSchema, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res,
+            ["400", "401", "403", "404", "409", "413", "424"],
+            "application/json",
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["500", "503"], "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1965,7 +2011,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Renaming:**
 
-        Send `recordName` as a multipart field or in a JSON body. There is no length limit.
+        Send `recordName` as a multipart field or in a JSON body, at most 255 characters. When the
+        record is a folder, the name follows the rules of the folder routes: no `/` or `\`, not
+        `.` or `..`, and not the name of another folder in the same place (`409`).
         A request with no body, an empty JSON object or an empty `recordName` changes nothing
         and still answers `200`. In a JSON body the name is trimmed first (so a blank name is
         read as empty and changes nothing); in a multipart form it is not, and a blank name
@@ -1974,9 +2022,19 @@ class KnowledgeBaseSDK(BaseSDK):
         **Updating file content:**
 
         Include a new file in a multipart request to replace the existing content. The file
-        extension must match the original: a file with another extension is answered `500`,
-        not `400`. When a file is sent, `recordName` is ignored and the record is named after
-        the file (without its extension).
+        extension must match the original: a file with another extension is answered `400`
+        with storage's sentence. The record keeps the `recordName` sent with the file; without
+        one it is named after the file (without its extension). When the name is taken or
+        storage refuses the new file, the record and its file are left as they were. A file within this route's limit but over storage's own is
+        answered `413` by storage after the handler runs, with storage's sentence.
+
+        A file whose leading bytes do not match its own type, or the type the record is
+        served as, is answered `400` before anything is stored. Only PNG, JPEG, GIF, WebP, PDF,
+        DOC, XLS, PPT, DOCX, XLSX and PPTX are checked; other types, including macro-enabled
+        and template Office files, are not. Office files are checked by their container header
+        only (ZIP for DOCX, XLSX and PPTX; OLE for DOC, XLS and PPT), not by their format or
+        contents. When the record's own type is one of the checked types, the new file is
+        stored under that type instead of the MIME type the client sent.
 
         **Side effects:**
 
@@ -2077,11 +2135,13 @@ class KnowledgeBaseSDK(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.UpdateRecordResponseSchema, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res,
+            ["400", "401", "403", "404", "409", "413", "424"],
+            "application/json",
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["500", "503"], "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -2122,7 +2182,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Renaming:**
 
-        Send `recordName` as a multipart field or in a JSON body. There is no length limit.
+        Send `recordName` as a multipart field or in a JSON body, at most 255 characters. When the
+        record is a folder, the name follows the rules of the folder routes: no `/` or `\`, not
+        `.` or `..`, and not the name of another folder in the same place (`409`).
         A request with no body, an empty JSON object or an empty `recordName` changes nothing
         and still answers `200`. In a JSON body the name is trimmed first (so a blank name is
         read as empty and changes nothing); in a multipart form it is not, and a blank name
@@ -2131,9 +2193,19 @@ class KnowledgeBaseSDK(BaseSDK):
         **Updating file content:**
 
         Include a new file in a multipart request to replace the existing content. The file
-        extension must match the original: a file with another extension is answered `500`,
-        not `400`. When a file is sent, `recordName` is ignored and the record is named after
-        the file (without its extension).
+        extension must match the original: a file with another extension is answered `400`
+        with storage's sentence. The record keeps the `recordName` sent with the file; without
+        one it is named after the file (without its extension). When the name is taken or
+        storage refuses the new file, the record and its file are left as they were. A file within this route's limit but over storage's own is
+        answered `413` by storage after the handler runs, with storage's sentence.
+
+        A file whose leading bytes do not match its own type, or the type the record is
+        served as, is answered `400` before anything is stored. Only PNG, JPEG, GIF, WebP, PDF,
+        DOC, XLS, PPT, DOCX, XLSX and PPTX are checked; other types, including macro-enabled
+        and template Office files, are not. Office files are checked by their container header
+        only (ZIP for DOCX, XLSX and PPTX; OLE for DOC, XLS and PPT), not by their format or
+        contents. When the record's own type is one of the checked types, the new file is
+        stored under that type instead of the MIME type the client sent.
 
         **Side effects:**
 
@@ -2234,11 +2306,13 @@ class KnowledgeBaseSDK(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.UpdateRecordResponseSchema, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res,
+            ["400", "401", "403", "404", "409", "413", "424"],
+            "application/json",
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["500", "503"], "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -2279,7 +2353,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Renaming:**
 
-        Send `recordName` as a multipart field or in a JSON body. There is no length limit.
+        Send `recordName` as a multipart field or in a JSON body, at most 255 characters. When the
+        record is a folder, the name follows the rules of the folder routes: no `/` or `\`, not
+        `.` or `..`, and not the name of another folder in the same place (`409`).
         A request with no body, an empty JSON object or an empty `recordName` changes nothing
         and still answers `200`. In a JSON body the name is trimmed first (so a blank name is
         read as empty and changes nothing); in a multipart form it is not, and a blank name
@@ -2288,9 +2364,19 @@ class KnowledgeBaseSDK(BaseSDK):
         **Updating file content:**
 
         Include a new file in a multipart request to replace the existing content. The file
-        extension must match the original: a file with another extension is answered `500`,
-        not `400`. When a file is sent, `recordName` is ignored and the record is named after
-        the file (without its extension).
+        extension must match the original: a file with another extension is answered `400`
+        with storage's sentence. The record keeps the `recordName` sent with the file; without
+        one it is named after the file (without its extension). When the name is taken or
+        storage refuses the new file, the record and its file are left as they were. A file within this route's limit but over storage's own is
+        answered `413` by storage after the handler runs, with storage's sentence.
+
+        A file whose leading bytes do not match its own type, or the type the record is
+        served as, is answered `400` before anything is stored. Only PNG, JPEG, GIF, WebP, PDF,
+        DOC, XLS, PPT, DOCX, XLSX and PPTX are checked; other types, including macro-enabled
+        and template Office files, are not. Office files are checked by their container header
+        only (ZIP for DOCX, XLSX and PPTX; OLE for DOC, XLS and PPT), not by their format or
+        contents. When the record's own type is one of the checked types, the new file is
+        stored under that type instead of the MIME type the client sent.
 
         **Side effects:**
 
@@ -2391,11 +2477,13 @@ class KnowledgeBaseSDK(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.UpdateRecordResponseSchema, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res,
+            ["400", "401", "403", "404", "409", "413", "424"],
+            "application/json",
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["500", "503"], "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -2436,7 +2524,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Renaming:**
 
-        Send `recordName` as a multipart field or in a JSON body. There is no length limit.
+        Send `recordName` as a multipart field or in a JSON body, at most 255 characters. When the
+        record is a folder, the name follows the rules of the folder routes: no `/` or `\`, not
+        `.` or `..`, and not the name of another folder in the same place (`409`).
         A request with no body, an empty JSON object or an empty `recordName` changes nothing
         and still answers `200`. In a JSON body the name is trimmed first (so a blank name is
         read as empty and changes nothing); in a multipart form it is not, and a blank name
@@ -2445,9 +2535,19 @@ class KnowledgeBaseSDK(BaseSDK):
         **Updating file content:**
 
         Include a new file in a multipart request to replace the existing content. The file
-        extension must match the original: a file with another extension is answered `500`,
-        not `400`. When a file is sent, `recordName` is ignored and the record is named after
-        the file (without its extension).
+        extension must match the original: a file with another extension is answered `400`
+        with storage's sentence. The record keeps the `recordName` sent with the file; without
+        one it is named after the file (without its extension). When the name is taken or
+        storage refuses the new file, the record and its file are left as they were. A file within this route's limit but over storage's own is
+        answered `413` by storage after the handler runs, with storage's sentence.
+
+        A file whose leading bytes do not match its own type, or the type the record is
+        served as, is answered `400` before anything is stored. Only PNG, JPEG, GIF, WebP, PDF,
+        DOC, XLS, PPT, DOCX, XLSX and PPTX are checked; other types, including macro-enabled
+        and template Office files, are not. Office files are checked by their container header
+        only (ZIP for DOCX, XLSX and PPTX; OLE for DOC, XLS and PPT), not by their format or
+        contents. When the record's own type is one of the checked types, the new file is
+        stored under that type instead of the MIME type the client sent.
 
         **Side effects:**
 
@@ -2548,11 +2648,13 @@ class KnowledgeBaseSDK(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.UpdateRecordResponseSchema, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res,
+            ["400", "401", "403", "404", "409", "413", "424"],
+            "application/json",
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["500", "503"], "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -2593,15 +2695,9 @@ class KnowledgeBaseSDK(BaseSDK):
         - Associated storage file
         - Indexed content and embeddings
 
-        **Trash:** With \"Move Deleted Records to the Trash\" on in Labs, the record
-        goes to the trash instead: it disappears from search, chat and lists at once,
-        its embeddings are removed, and the record and its file stay until the scheduled
-        purge. The response then carries `softDeleted: true` and the `batchId`, and the
-        record can be brought back with `POST /knowledgeBase/record/{recordId}/restore`.
-        With the setting off, the delete is immediate and cannot be undone.
-        A folder sent to the trash this way goes alone: the records inside it stay live and
-        readable. `DELETE /knowledgeBase/{kbId}/folder/{folderId}` trashes a folder with its
-        contents.
+        The delete is immediate and cannot be undone; a collection has no trash.
+        A folder deleted this way is deleted with everything inside it, as
+        `DELETE /knowledgeBase/{kbId}/folder/{folderId}` deletes it.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2718,15 +2814,9 @@ class KnowledgeBaseSDK(BaseSDK):
         - Associated storage file
         - Indexed content and embeddings
 
-        **Trash:** With \"Move Deleted Records to the Trash\" on in Labs, the record
-        goes to the trash instead: it disappears from search, chat and lists at once,
-        its embeddings are removed, and the record and its file stay until the scheduled
-        purge. The response then carries `softDeleted: true` and the `batchId`, and the
-        record can be brought back with `POST /knowledgeBase/record/{recordId}/restore`.
-        With the setting off, the delete is immediate and cannot be undone.
-        A folder sent to the trash this way goes alone: the records inside it stay live and
-        readable. `DELETE /knowledgeBase/{kbId}/folder/{folderId}` trashes a folder with its
-        contents.
+        The delete is immediate and cannot be undone; a collection has no trash.
+        A folder deleted this way is deleted with everything inside it, as
+        `DELETE /knowledgeBase/{kbId}/folder/{folderId}` deletes it.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2818,6 +2908,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         raise errors.PipeshubDefaultError("Unexpected response received", http_res)
 
+    @deprecated(
+        "warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible."
+    )
     def restore_record(
         self,
         *,
@@ -2829,27 +2922,10 @@ class KnowledgeBaseSDK(BaseSDK):
     ) -> models.RestoreRecordResponseSchema:
         r"""Restore a deleted record
 
-        Bring a record back from the trash, together with everything deleted in the
-        same action: a folder comes back with its contents, a file with its
-        attachments, a multi-select delete with every item it removed.
-
-        Needs \"Move Deleted Records to the Trash\" on in Labs.
-
-        **Required permission:** the role the delete needed. A single file needs
-        OWNER, WRITER or FILEORGANIZER on its collection; a folder or several items
-        need OWNER or WRITER.
-
-        **Names:** an item whose name another item next to it now uses comes back
-        as \"name (restored)\" (a file keeps its extension: \"report (restored).pdf\").
-
-        **Search:** restored files are indexed again, so they return to search and
-        chat once indexing finishes. `reindexPending` lists any that could not be
-        queued; reindex those by hand. A file that is back but whose indexing never
-        started is queued again when it is restored again, and the indexing service
-        queues it on its own after about an hour.
-
-        A record that is not in the trash answers 200 with nothing restored.
-        The query string and any request body are ignored.
+        Deleting from a collection is permanent, so there is nothing to restore: this
+        always answers `403`, whatever the record. Kept so existing clients get a clear
+        answer; the `200` response below is no longer sent. A record from a connected app
+        returns at the next sync once its source has it again.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2941,6 +3017,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         raise errors.PipeshubDefaultError("Unexpected response received", http_res)
 
+    @deprecated(
+        "warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible."
+    )
     async def restore_record_async(
         self,
         *,
@@ -2952,27 +3031,10 @@ class KnowledgeBaseSDK(BaseSDK):
     ) -> models.RestoreRecordResponseSchema:
         r"""Restore a deleted record
 
-        Bring a record back from the trash, together with everything deleted in the
-        same action: a folder comes back with its contents, a file with its
-        attachments, a multi-select delete with every item it removed.
-
-        Needs \"Move Deleted Records to the Trash\" on in Labs.
-
-        **Required permission:** the role the delete needed. A single file needs
-        OWNER, WRITER or FILEORGANIZER on its collection; a folder or several items
-        need OWNER or WRITER.
-
-        **Names:** an item whose name another item next to it now uses comes back
-        as \"name (restored)\" (a file keeps its extension: \"report (restored).pdf\").
-
-        **Search:** restored files are indexed again, so they return to search and
-        chat once indexing finishes. `reindexPending` lists any that could not be
-        queued; reindex those by hand. A file that is back but whose indexing never
-        started is queued again when it is restored again, and the indexing service
-        queues it on its own after about an hour.
-
-        A record that is not in the trash answers 200 with nothing restored.
-        The query string and any request body are ignored.
+        Deleting from a collection is permanent, so there is nothing to restore: this
+        always answers `403`, whatever the record. Kept so existing clients get a clear
+        answer; the `200` response below is no longer sent. A record from a connected app
+        returns at the next sync once its source has it again.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -3064,6 +3126,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         raise errors.PipeshubDefaultError("Unexpected response received", http_res)
 
+    @deprecated(
+        "warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible."
+    )
     def restore_records(
         self,
         *,
@@ -3075,12 +3140,9 @@ class KnowledgeBaseSDK(BaseSDK):
     ) -> models.RestoreRecordsResponseSchema:
         r"""Restore several deleted records
 
-        Restore up to 100 records from the trash. Each id is restored as
-        `POST /knowledgeBase/record/{recordId}/restore` restores it, with everything
-        deleted along with it; ids from one delete are restored once. Every id gets its
-        own outcome in `results`, so one refusal does not hold the others back, and the
-        answer is 200 whatever the outcomes: with the trash turned off in Labs every id is
-        refused with `code: 403` inside a 200. An id listed twice is answered once. Body
+        Deleting from a collection is permanent, so there is nothing to restore: every id
+        in `recordIds` is refused with `code: 403` in `results`, inside a `200`. Kept so
+        existing clients get a clear answer. An id listed twice is answered once. Body
         fields other than `recordIds` are ignored.
 
 
@@ -3178,6 +3240,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         raise errors.PipeshubDefaultError("Unexpected response received", http_res)
 
+    @deprecated(
+        "warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible."
+    )
     async def restore_records_async(
         self,
         *,
@@ -3189,12 +3254,9 @@ class KnowledgeBaseSDK(BaseSDK):
     ) -> models.RestoreRecordsResponseSchema:
         r"""Restore several deleted records
 
-        Restore up to 100 records from the trash. Each id is restored as
-        `POST /knowledgeBase/record/{recordId}/restore` restores it, with everything
-        deleted along with it; ids from one delete are restored once. Every id gets its
-        own outcome in `results`, so one refusal does not hold the others back, and the
-        answer is 200 whatever the outcomes: with the trash turned off in Labs every id is
-        refused with `code: 403` inside a 200. An id listed twice is answered once. Body
+        Deleting from a collection is permanent, so there is nothing to restore: every id
+        in `recordIds` is refused with `code: 403` in `results`, inside a `200`. Kept so
+        existing clients get a clear answer. An id listed twice is answered once. Body
         fields other than `recordIds` are ignored.
 
 
@@ -3292,6 +3354,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         raise errors.PipeshubDefaultError("Unexpected response received", http_res)
 
+    @deprecated(
+        "warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible."
+    )
     def list_trash(
         self,
         *,
@@ -3305,33 +3370,9 @@ class KnowledgeBaseSDK(BaseSDK):
     ) -> models.ListTrashResponseSchema:
         r"""List a collection's recently deleted items
 
-        One page of what was deleted from a collection and can still be restored,
-        newest first. Each item is what one delete removed, as a restore brings it back
-        whole: a folder deleted with its contents is one item, and so is a multi-select
-        delete (`rootCount` items selected, some named in `otherRootNames`). `itemCount`
-        says how many records it holds, the folder included.
-
-        A folder deleted with `DELETE /knowledgeBase/{kbId}/folder/{folderId}` takes its
-        contents along. A folder deleted with `DELETE /knowledgeBase/record/{recordId}`
-        goes to the trash alone (`itemCount` 1): the records inside it stay live.
-        Restore an item with `POST /knowledgeBase/record/{recordId}/restore`, using its `id`.
-
-        Needs \"Move Deleted Records to the Trash\" on in Labs.
-
-        **Who sees what:** the list holds what the caller may restore. OWNER and
-        WRITER see every item; FILEORGANIZER sees single files only; other roles are
-        refused. The workspace and user always come from the sign-in.
-
-        **Removed for good:** the scheduled cleanup may remove an item from
-        `removableAfterTimestamp` on (at least 14 days after it was deleted by
-        default; it runs every 14 days, so an item stays 14 to 28 days). It is
-        absent when the retention settings can't be read.
-
-        An item whose folder is also in the trash (`parentInTrash`) can only be
-        restored after that folder.
-
-        **Request:** query parameters other than `page` and `limit` are ignored. A page past
-        the last one is answered `200` with no items.
+        Deleting from a collection is permanent, so a collection has no deleted items
+        to list: this always answers `403`. Kept so existing clients get a clear answer;
+        the `200` response below is no longer sent.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -3427,6 +3468,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         raise errors.PipeshubDefaultError("Unexpected response received", http_res)
 
+    @deprecated(
+        "warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible."
+    )
     async def list_trash_async(
         self,
         *,
@@ -3440,33 +3484,9 @@ class KnowledgeBaseSDK(BaseSDK):
     ) -> models.ListTrashResponseSchema:
         r"""List a collection's recently deleted items
 
-        One page of what was deleted from a collection and can still be restored,
-        newest first. Each item is what one delete removed, as a restore brings it back
-        whole: a folder deleted with its contents is one item, and so is a multi-select
-        delete (`rootCount` items selected, some named in `otherRootNames`). `itemCount`
-        says how many records it holds, the folder included.
-
-        A folder deleted with `DELETE /knowledgeBase/{kbId}/folder/{folderId}` takes its
-        contents along. A folder deleted with `DELETE /knowledgeBase/record/{recordId}`
-        goes to the trash alone (`itemCount` 1): the records inside it stay live.
-        Restore an item with `POST /knowledgeBase/record/{recordId}/restore`, using its `id`.
-
-        Needs \"Move Deleted Records to the Trash\" on in Labs.
-
-        **Who sees what:** the list holds what the caller may restore. OWNER and
-        WRITER see every item; FILEORGANIZER sees single files only; other roles are
-        refused. The workspace and user always come from the sign-in.
-
-        **Removed for good:** the scheduled cleanup may remove an item from
-        `removableAfterTimestamp` on (at least 14 days after it was deleted by
-        default; it runs every 14 days, so an item stays 14 to 28 days). It is
-        absent when the retention settings can't be read.
-
-        An item whose folder is also in the trash (`parentInTrash`) can only be
-        restored after that folder.
-
-        **Request:** query parameters other than `page` and `limit` are ignored. A page past
-        the last one is answered `200` with no items.
+        Deleting from a collection is permanent, so a collection has no deleted items
+        to list: this always answers `403`. Kept so existing clients get a clear answer;
+        the `200` response below is no longer sent.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -3607,6 +3627,27 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Request:** unknown query parameters are ignored.
 
+        **Caching and ranges.** A request without `If-None-Match` and without the header
+        `X-Record-Content-Open: 1` is answered as it always was, whatever other headers it
+        carries (a bare `Range` or `If-Range` is ignored and the whole file is sent). A request that carries
+        `If-None-Match` or that header gets `Cache-Control: private, no-store`, and for a file
+        stored in the platform's own storage an `ETag` that changes when the stored file changes
+        (a converted PDF has a weak `ETag`). A client may send that value back in
+        `If-None-Match`; if the file is unchanged and the caller may read it, the answer is `304`
+        with no body. Every refusal is evaluated first, so a caller without access gets the
+        refusal even with a valid `If-None-Match`, and a refusal never carries an `ETag`.
+        Content from a connected source and artifact content carry no `ETag` and never answer
+        `304`.
+
+        The original bytes of a stored file can be read in parts, on a request that also carries
+        `If-None-Match` or `X-Record-Content-Open: 1`: a request with one range,
+        `Range: bytes=a-b` or `bytes=a-`, of at most 8 MiB is answered `206` with `Content-Range`,
+        and `Accept-Ranges: bytes` says so. A range that starts at or after the end of the file is
+        answered `416` with `Content-Range: bytes */<length>`. Any other `Range` (a suffix, several
+        ranges, a larger span, a malformed value) is ignored and the whole file is sent. A request
+        with `If-Range` is answered with a range only while the value is the current strong
+        `ETag`; otherwise the whole file is sent. A converted PDF is never answered in parts.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -3615,7 +3656,7 @@ class KnowledgeBaseSDK(BaseSDK):
             documents that can be converted. Sending it more than once is refused with `400`.
 
         :param version: Registry version to pin ARTIFACT record content to. Omit to stream
-            the latest version. Ignored for non-artifact records. Must be written as digits
+            the latest version you can open. Ignored for non-artifact records. Must be written as digits
             only; anything else (`-1`, `1.5`, an empty value) or sending it more than once is
             refused with `400`.
 
@@ -3699,7 +3740,7 @@ class KnowledgeBaseSDK(BaseSDK):
                 errors.ForbiddenUnion, http_res, http_res_text
             )
             raise errors.Forbidden(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, ["404", "409"], "application/json"):
+        if utils.match_response(http_res, ["404", "409", "422"], "application/json"):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.StreamRecordErrorResponseData, http_res, http_res_text
@@ -3717,7 +3758,7 @@ class KnowledgeBaseSDK(BaseSDK):
             raise errors.StreamRecordBufferInternalServerError(
                 response_data, http_res, http_res_text
             )
-        if utils.match_response(http_res, "502", "application/json"):
+        if utils.match_response(http_res, ["502", "503", "504"], "application/json"):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.StreamRecordErrorResponseData, http_res, http_res_text
@@ -3786,6 +3827,27 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Request:** unknown query parameters are ignored.
 
+        **Caching and ranges.** A request without `If-None-Match` and without the header
+        `X-Record-Content-Open: 1` is answered as it always was, whatever other headers it
+        carries (a bare `Range` or `If-Range` is ignored and the whole file is sent). A request that carries
+        `If-None-Match` or that header gets `Cache-Control: private, no-store`, and for a file
+        stored in the platform's own storage an `ETag` that changes when the stored file changes
+        (a converted PDF has a weak `ETag`). A client may send that value back in
+        `If-None-Match`; if the file is unchanged and the caller may read it, the answer is `304`
+        with no body. Every refusal is evaluated first, so a caller without access gets the
+        refusal even with a valid `If-None-Match`, and a refusal never carries an `ETag`.
+        Content from a connected source and artifact content carry no `ETag` and never answer
+        `304`.
+
+        The original bytes of a stored file can be read in parts, on a request that also carries
+        `If-None-Match` or `X-Record-Content-Open: 1`: a request with one range,
+        `Range: bytes=a-b` or `bytes=a-`, of at most 8 MiB is answered `206` with `Content-Range`,
+        and `Accept-Ranges: bytes` says so. A range that starts at or after the end of the file is
+        answered `416` with `Content-Range: bytes */<length>`. Any other `Range` (a suffix, several
+        ranges, a larger span, a malformed value) is ignored and the whole file is sent. A request
+        with `If-Range` is answered with a range only while the value is the current strong
+        `ETag`; otherwise the whole file is sent. A converted PDF is never answered in parts.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -3794,7 +3856,7 @@ class KnowledgeBaseSDK(BaseSDK):
             documents that can be converted. Sending it more than once is refused with `400`.
 
         :param version: Registry version to pin ARTIFACT record content to. Omit to stream
-            the latest version. Ignored for non-artifact records. Must be written as digits
+            the latest version you can open. Ignored for non-artifact records. Must be written as digits
             only; anything else (`-1`, `1.5`, an empty value) or sending it more than once is
             refused with `400`.
 
@@ -3878,7 +3940,7 @@ class KnowledgeBaseSDK(BaseSDK):
                 errors.ForbiddenUnion, http_res, http_res_text
             )
             raise errors.Forbidden(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, ["404", "409"], "application/json"):
+        if utils.match_response(http_res, ["404", "409", "422"], "application/json"):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.StreamRecordErrorResponseData, http_res, http_res_text
@@ -3896,7 +3958,7 @@ class KnowledgeBaseSDK(BaseSDK):
             raise errors.StreamRecordBufferInternalServerError(
                 response_data, http_res, http_res_text
             )
-        if utils.match_response(http_res, "502", "application/json"):
+        if utils.match_response(http_res, ["502", "503", "504"], "application/json"):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.StreamRecordErrorResponseData, http_res, http_res_text
@@ -3962,7 +4024,7 @@ class KnowledgeBaseSDK(BaseSDK):
         refused with `400`.
 
         **Access:** a caller with no role on the knowledge base gets `404`
-        (`Knowledge base <kbId> not found`), a `READER` gets `403`.
+        (`Knowledge base not found`), a `READER` gets `403`.
 
         **Response:** Returns `id` and `name` for the created folder.
 
@@ -4112,7 +4174,7 @@ class KnowledgeBaseSDK(BaseSDK):
         refused with `400`.
 
         **Access:** a caller with no role on the knowledge base gets `404`
-        (`Knowledge base <kbId> not found`), a `READER` gets `403`.
+        (`Knowledge base not found`), a `READER` gets `403`.
 
         **Response:** Returns `id` and `name` for the created folder.
 
@@ -4264,7 +4326,7 @@ class KnowledgeBaseSDK(BaseSDK):
         refused with `400`.
 
         **Access:** a caller with no role on the knowledge base gets `404`
-        (`Knowledge base <kbId> not found`), a `READER` gets `403`.
+        (`Knowledge base not found`), a `READER` gets `403`.
 
         **Response:** Returns `id` and `name` for the created folder.
 
@@ -4420,7 +4482,7 @@ class KnowledgeBaseSDK(BaseSDK):
         refused with `400`.
 
         **Access:** a caller with no role on the knowledge base gets `404`
-        (`Knowledge base <kbId> not found`), a `READER` gets `403`.
+        (`Knowledge base not found`), a `READER` gets `403`.
 
         **Response:** Returns `id` and `name` for the created folder.
 
@@ -4811,11 +4873,7 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Cascade delete:**
 
-        All subfolders and records within are deleted for good, unless \"Move Deleted Records
-        to the Trash\" (Labs flag `ENABLE_SOFT_DELETE`) is on: then they all go to the trash and
-        can be brought back with `POST /knowledgeBase/record/{folderId}/restore`. The response
-        is the same in both cases. Known gap: while in the trash, the folder is still listed
-        in `folders` by `GET /knowledgeBase/{kbId}`, although its records answer `404`.
+        All subfolders and records within are deleted for good; this cannot be undone.
 
         **Request:** `kbId` and `folderId` are only checked to be non-empty; any query string
         or body is ignored.
@@ -4896,7 +4954,7 @@ class KnowledgeBaseSDK(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -4931,11 +4989,7 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Cascade delete:**
 
-        All subfolders and records within are deleted for good, unless \"Move Deleted Records
-        to the Trash\" (Labs flag `ENABLE_SOFT_DELETE`) is on: then they all go to the trash and
-        can be brought back with `POST /knowledgeBase/record/{folderId}/restore`. The response
-        is the same in both cases. Known gap: while in the trash, the folder is still listed
-        in `folders` by `GET /knowledgeBase/{kbId}`, although its records answer `404`.
+        All subfolders and records within are deleted for good; this cannot be undone.
 
         **Request:** `kbId` and `folderId` are only checked to be non-empty; any query string
         or body is ignored.
@@ -5016,7 +5070,7 @@ class KnowledgeBaseSDK(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -5079,6 +5133,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         Use `files_metadata` to provide additional info like file paths and last modified timestamps.
         A path with folders (`docs/2026/a.txt`) creates those folders, as a folder upload does.
+        A path with a folder that is `.`, `..` or blank (`../a.txt`, `docs/ /a.txt`), or with an empty
+        segment (`docs//a.txt`, `/a.txt`), creates nothing: every file in the request is reported as
+        `file:failed`.
 
         **Rejected files**
 
@@ -5227,14 +5284,24 @@ class KnowledgeBaseSDK(BaseSDK):
                 data_required=False,
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409", "429"], "application/json"
+            http_res,
+            ["400", "401", "403", "404", "409", "413", "424"],
+            "application/json",
         ):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
             )
             raise errors.ErrorResponse(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, "429", "application/json"):
+            http_res_text = utils.stream_to_text(http_res)
+            response_data = unmarshal_json_response(
+                errors.UploadRecordsTooManyRequestsUnion, http_res, http_res_text
+            )
+            raise errors.UploadRecordsTooManyRequests(
+                response_data, http_res, http_res_text
+            )
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
@@ -5303,6 +5370,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         Use `files_metadata` to provide additional info like file paths and last modified timestamps.
         A path with folders (`docs/2026/a.txt`) creates those folders, as a folder upload does.
+        A path with a folder that is `.`, `..` or blank (`../a.txt`, `docs/ /a.txt`), or with an empty
+        segment (`docs//a.txt`, `/a.txt`), creates nothing: every file in the request is reported as
+        `file:failed`.
 
         **Rejected files**
 
@@ -5451,14 +5521,24 @@ class KnowledgeBaseSDK(BaseSDK):
                 data_required=False,
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409", "429"], "application/json"
+            http_res,
+            ["400", "401", "403", "404", "409", "413", "424"],
+            "application/json",
         ):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
             )
             raise errors.ErrorResponse(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, "429", "application/json"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            response_data = unmarshal_json_response(
+                errors.UploadRecordsTooManyRequestsUnion, http_res, http_res_text
+            )
+            raise errors.UploadRecordsTooManyRequests(
+                response_data, http_res, http_res_text
+            )
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
@@ -5690,10 +5770,245 @@ class KnowledgeBaseSDK(BaseSDK):
 
         raise errors.PipeshubDefaultError("Unexpected response received", http_res)
 
+    def get_upload_readiness(
+        self,
+        *,
+        kind: Optional[models.GetUploadReadinessKind] = None,
+        name: Optional[Iterable[str]] = None,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.UploadReadinessResponseSchema:
+        r"""Check that files can be uploaded
+
+        Ask whether an upload would be accepted, before any file is sent. It runs the same checks the
+        upload routes run after the files arrive, so a client can show the setup card first and the
+        person never waits on an upload that is then refused.
+
+        **Query:** `kind` is `files` (default; a knowledge base upload: embedding model and file storage chosen,
+        and a chat model when a named file is a spreadsheet or an image, or when no `name` is given, since the
+        file may then be either) or `attachment` (a chat attachment: file storage chosen). `name` may repeat,
+        one per file already chosen; it is read only for its extension.
+
+        **Answer:** `200` with `ready: true` when the upload would pass. Otherwise `424` `SETUP_REQUIRED`
+        naming everything that is missing at once. A setting that cannot be read counts as ready, as it
+        does on the upload routes. Nothing is stored. Any signed-in member may ask.
+
+
+        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+
+        :param kind:
+        :param name: A file name already chosen. Repeat it for each file; at most 1000 are read.
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.GetUploadReadinessRequest(
+            kind=kind,
+            name=utils.unmarshal(name, Optional[List[str]]),
+        )
+
+        req = self._build_request(
+            method="GET",
+            path="/knowledgeBase/upload-readiness",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=False,
+            request_has_path_params=False,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth", "oauth2"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = self.do_request(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="getUploadReadiness",
+                oauth2_scopes=["kb:read"],
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Knowledge Base"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(
+                models.UploadReadinessResponseSchema, http_res
+            )
+        if utils.match_response(http_res, ["401", "403", "424"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "500", "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    async def get_upload_readiness_async(
+        self,
+        *,
+        kind: Optional[models.GetUploadReadinessKind] = None,
+        name: Optional[Iterable[str]] = None,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.UploadReadinessResponseSchema:
+        r"""Check that files can be uploaded
+
+        Ask whether an upload would be accepted, before any file is sent. It runs the same checks the
+        upload routes run after the files arrive, so a client can show the setup card first and the
+        person never waits on an upload that is then refused.
+
+        **Query:** `kind` is `files` (default; a knowledge base upload: embedding model and file storage chosen,
+        and a chat model when a named file is a spreadsheet or an image, or when no `name` is given, since the
+        file may then be either) or `attachment` (a chat attachment: file storage chosen). `name` may repeat,
+        one per file already chosen; it is read only for its extension.
+
+        **Answer:** `200` with `ready: true` when the upload would pass. Otherwise `424` `SETUP_REQUIRED`
+        naming everything that is missing at once. A setting that cannot be read counts as ready, as it
+        does on the upload routes. Nothing is stored. Any signed-in member may ask.
+
+
+        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+
+        :param kind:
+        :param name: A file name already chosen. Repeat it for each file; at most 1000 are read.
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.GetUploadReadinessRequest(
+            kind=kind,
+            name=utils.unmarshal(name, Optional[List[str]]),
+        )
+
+        req = self._build_request_async(
+            method="GET",
+            path="/knowledgeBase/upload-readiness",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=False,
+            request_has_path_params=False,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth", "oauth2"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = await self.do_request_async(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="getUploadReadiness",
+                oauth2_scopes=["kb:read"],
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Knowledge Base"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(
+                models.UploadReadinessResponseSchema, http_res
+            )
+        if utils.match_response(http_res, ["401", "403", "424"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "500", "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
     def reindex_record(
         self,
         *,
         record_id: str,
+        force: Optional[bool] = False,
         depth: Optional[int] = 0,
         status_filters: Optional[Iterable[str]] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
@@ -5720,15 +6035,24 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Access:** any role on the record's knowledge base may reindex it, `READER` included.
         For a connector record, read access to the record is enough. A record of a disabled
-        connector is refused with `409`, a record in the trash with `400`.
+        connector is refused with `409`, an uploaded file in the trash with `400`; both are told
+        only to a caller who may open the record. Nobody can open a connector record in the trash,
+        so it is answered like any record the caller has no access to.
 
-        **Request:** only `depth` and `statusFilters` are read; other body fields (`force`
-        included) and any query parameter are ignored. The body is optional.
+        **Request:** only `depth`, `statusFilters` and `force` are read; other body fields and any
+        query parameter are ignored. The body is optional. `force: true` re-parses and re-indexes the
+        record without reusing any stored result.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param record_id:
+        :param force: `true` is a Force reindex: the record is parsed and indexed again from scratch, and no
+            stored result (parse, OCR, image and table descriptions, classification, entities, embeddings)
+            is reused from earlier runs, so every model call is paid for again. A retry of the same request can
+            reuse the results that request already stored. Only the literal `true` forces; a plain reindex
+            reuses what is stored.
+
         :param depth: Child traversal depth (`0` = record only; higher values include
             descendants; `-1` = all of them; `100` is used by clients for folder-like reindex).
 
@@ -5753,6 +6077,7 @@ class KnowledgeBaseSDK(BaseSDK):
         request = models.ReindexRecordRequest(
             record_id=record_id,
             body=models.ReindexRecordRequestBody(
+                force=force,
                 depth=depth,
                 status_filters=utils.unmarshal(status_filters, Optional[List[str]]),
             ),
@@ -5812,7 +6137,7 @@ class KnowledgeBaseSDK(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ReIndexRecordResponseSchema, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res, ["400", "401", "403", "404", "409", "424"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -5836,6 +6161,7 @@ class KnowledgeBaseSDK(BaseSDK):
         self,
         *,
         record_id: str,
+        force: Optional[bool] = False,
         depth: Optional[int] = 0,
         status_filters: Optional[Iterable[str]] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
@@ -5862,15 +6188,24 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Access:** any role on the record's knowledge base may reindex it, `READER` included.
         For a connector record, read access to the record is enough. A record of a disabled
-        connector is refused with `409`, a record in the trash with `400`.
+        connector is refused with `409`, an uploaded file in the trash with `400`; both are told
+        only to a caller who may open the record. Nobody can open a connector record in the trash,
+        so it is answered like any record the caller has no access to.
 
-        **Request:** only `depth` and `statusFilters` are read; other body fields (`force`
-        included) and any query parameter are ignored. The body is optional.
+        **Request:** only `depth`, `statusFilters` and `force` are read; other body fields and any
+        query parameter are ignored. The body is optional. `force: true` re-parses and re-indexes the
+        record without reusing any stored result.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param record_id:
+        :param force: `true` is a Force reindex: the record is parsed and indexed again from scratch, and no
+            stored result (parse, OCR, image and table descriptions, classification, entities, embeddings)
+            is reused from earlier runs, so every model call is paid for again. A retry of the same request can
+            reuse the results that request already stored. Only the literal `true` forces; a plain reindex
+            reuses what is stored.
+
         :param depth: Child traversal depth (`0` = record only; higher values include
             descendants; `-1` = all of them; `100` is used by clients for folder-like reindex).
 
@@ -5895,6 +6230,7 @@ class KnowledgeBaseSDK(BaseSDK):
         request = models.ReindexRecordRequest(
             record_id=record_id,
             body=models.ReindexRecordRequestBody(
+                force=force,
                 depth=depth,
                 status_filters=utils.unmarshal(status_filters, Optional[List[str]]),
             ),
@@ -5954,7 +6290,7 @@ class KnowledgeBaseSDK(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ReIndexRecordResponseSchema, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res, ["400", "401", "403", "404", "409", "424"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -6003,7 +6339,7 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Access:** the caller needs access to the record group (an organization-wide
         connector gives it to every member; a personal one only to its owner); without it the
-        answer is `403`. A record group of a disabled connector is refused with `409`.
+        answer is the `404` of an unknown ID. A record group of a disabled connector is refused with `409`.
 
         **Request:** only `depth` and `statusFilters` are read; other body fields (`force`
         included) and any query parameter are ignored. The body is optional.
@@ -6096,7 +6432,7 @@ class KnowledgeBaseSDK(BaseSDK):
                 models.ReIndexRecordGroupResponseSchema, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res, ["400", "401", "403", "404", "409", "424"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -6145,7 +6481,7 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Access:** the caller needs access to the record group (an organization-wide
         connector gives it to every member; a personal one only to its owner); without it the
-        answer is `403`. A record group of a disabled connector is refused with `409`.
+        answer is the `404` of an unknown ID. A record group of a disabled connector is refused with `409`.
 
         **Request:** only `depth` and `statusFilters` are read; other body fields (`force`
         included) and any query parameter are ignored. The body is optional.
@@ -6238,7 +6574,7 @@ class KnowledgeBaseSDK(BaseSDK):
                 models.ReIndexRecordGroupResponseSchema, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res, ["400", "401", "403", "404", "409", "424"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -6539,6 +6875,8 @@ class KnowledgeBaseSDK(BaseSDK):
         record_types: Optional[str] = None,
         origins: Optional[str] = None,
         connector_ids: Optional[str] = None,
+        author_ids: Optional[str] = None,
+        modifier_ids: Optional[str] = None,
         indexing_status: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -6587,6 +6925,9 @@ class KnowledgeBaseSDK(BaseSDK):
         - `counts` — adds a `counts` summary broken down by node type
         - `breadcrumbs` — adds the breadcrumb trail (empty at root level)
         - `permissions` — adds the caller's permission flags
+        - `exactTotal` — counts every item, where `pagination.exactTotalAvailable`
+        says that is possible, instead of answering a quick count. If that takes too
+        long or a source is syncing, `pagination.totalCapped` is still `true`
 
         **A connected app with a limit**
 
@@ -6619,9 +6960,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Request checking**
 
-        This route has no request validator of its own; the query is passed on and
-        checked by the connector service. Query parameters not listed here are
-        ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
+        The query is passed on and checked by the connector service. `kbIds` is
+        refused with `400`: send collection ids in `connectorIds`. Other query
+        parameters not listed here are ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
         (or `page` below 1 or `limit` outside 1-200, or either sent more than once) is answered
         `422`; a refused filter value is answered `400`.
 
@@ -6647,6 +6988,7 @@ class KnowledgeBaseSDK(BaseSDK):
         :param limit: Maximum number of items to return per page.
 
         :param sort_by: Field to sort results by. Omitted → default `updatedAt`.
+            `type` and `origin` list by name where the graph store keeps no such order.
             Any other value is answered `400` (\"Invalid sort_by: ...\").
 
         :param sort_order: Sort direction. Omitted → default `desc`. Read case-insensitively;
@@ -6656,6 +6998,8 @@ class KnowledgeBaseSDK(BaseSDK):
             (inclusive) after surrounding whitespace is removed, otherwise `400`.
             When provided, the endpoint searches across the entire
             node tree regardless of the current browse level.
+            A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+            Length counts UTF-16 units, so one emoji is two characters.
             A repeated `q` is joined with commas into one query, and a `q` sent as an object
             (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -6671,7 +7015,8 @@ class KnowledgeBaseSDK(BaseSDK):
             `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
             `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
             `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+            `PULL_REQUEST`,
             `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
             `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -6684,6 +7029,20 @@ class KnowledgeBaseSDK(BaseSDK):
             Maximum 100 items. No enum validation — any string is accepted, but
             non-existent IDs simply yield zero results.
 
+        :param author_ids: Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+            Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+            turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+            groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+            exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+            with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+        :param modifier_ids: Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+            modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+            flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+            have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+            nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+            `GET /search/people?role=editor`.
+
         :param indexing_status: Comma-separated list of indexing statuses to include. An unknown value
             is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
 
@@ -6695,15 +7054,16 @@ class KnowledgeBaseSDK(BaseSDK):
             Both bounds are optional (you may send just `gte:...` or just
             `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
             `gte` must be less than or equal to `lte` when both are present;
-            a bound that is not a whole number, is out of range, or an inverted
-            range is answered `400`. A value with no `gte:`/`lte:` part is ignored.
+            a bound that is not a whole number, is out of range, an inverted
+            range, or a part without `gte:` or `lte:` is answered `400`.
 
         :param updated_at: Updated-date range filter. Same format and constraints as `createdAt`.
 
         :param size: File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
             Both bounds are optional. Values must be non-negative and at most
             1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-            when both are present.
+            when both are present. Anything else, also a part without `gte:`
+            or `lte:`, is answered `400`.
 
         :param flattened: Force flattened/recursive search (`true`) or direct top-level
             listing (`false`). When omitted, it's computed from whether any
@@ -6716,7 +7076,7 @@ class KnowledgeBaseSDK(BaseSDK):
             An unknown value is answered `400` (\"Invalid include value(s): ...\").
             Maximum 100 items.
 
-            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -6745,6 +7105,8 @@ class KnowledgeBaseSDK(BaseSDK):
             record_types=record_types,
             origins=origins,
             connector_ids=connector_ids,
+            author_ids=author_ids,
+            modifier_ids=modifier_ids,
             indexing_status=indexing_status,
             created_at=created_at,
             updated_at=updated_at,
@@ -6854,6 +7216,8 @@ class KnowledgeBaseSDK(BaseSDK):
         record_types: Optional[str] = None,
         origins: Optional[str] = None,
         connector_ids: Optional[str] = None,
+        author_ids: Optional[str] = None,
+        modifier_ids: Optional[str] = None,
         indexing_status: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -6902,6 +7266,9 @@ class KnowledgeBaseSDK(BaseSDK):
         - `counts` — adds a `counts` summary broken down by node type
         - `breadcrumbs` — adds the breadcrumb trail (empty at root level)
         - `permissions` — adds the caller's permission flags
+        - `exactTotal` — counts every item, where `pagination.exactTotalAvailable`
+        says that is possible, instead of answering a quick count. If that takes too
+        long or a source is syncing, `pagination.totalCapped` is still `true`
 
         **A connected app with a limit**
 
@@ -6934,9 +7301,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Request checking**
 
-        This route has no request validator of its own; the query is passed on and
-        checked by the connector service. Query parameters not listed here are
-        ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
+        The query is passed on and checked by the connector service. `kbIds` is
+        refused with `400`: send collection ids in `connectorIds`. Other query
+        parameters not listed here are ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
         (or `page` below 1 or `limit` outside 1-200, or either sent more than once) is answered
         `422`; a refused filter value is answered `400`.
 
@@ -6962,6 +7329,7 @@ class KnowledgeBaseSDK(BaseSDK):
         :param limit: Maximum number of items to return per page.
 
         :param sort_by: Field to sort results by. Omitted → default `updatedAt`.
+            `type` and `origin` list by name where the graph store keeps no such order.
             Any other value is answered `400` (\"Invalid sort_by: ...\").
 
         :param sort_order: Sort direction. Omitted → default `desc`. Read case-insensitively;
@@ -6971,6 +7339,8 @@ class KnowledgeBaseSDK(BaseSDK):
             (inclusive) after surrounding whitespace is removed, otherwise `400`.
             When provided, the endpoint searches across the entire
             node tree regardless of the current browse level.
+            A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+            Length counts UTF-16 units, so one emoji is two characters.
             A repeated `q` is joined with commas into one query, and a `q` sent as an object
             (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -6986,7 +7356,8 @@ class KnowledgeBaseSDK(BaseSDK):
             `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
             `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
             `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+            `PULL_REQUEST`,
             `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
             `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -6999,6 +7370,20 @@ class KnowledgeBaseSDK(BaseSDK):
             Maximum 100 items. No enum validation — any string is accepted, but
             non-existent IDs simply yield zero results.
 
+        :param author_ids: Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+            Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+            turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+            groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+            exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+            with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+        :param modifier_ids: Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+            modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+            flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+            have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+            nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+            `GET /search/people?role=editor`.
+
         :param indexing_status: Comma-separated list of indexing statuses to include. An unknown value
             is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
 
@@ -7010,15 +7395,16 @@ class KnowledgeBaseSDK(BaseSDK):
             Both bounds are optional (you may send just `gte:...` or just
             `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
             `gte` must be less than or equal to `lte` when both are present;
-            a bound that is not a whole number, is out of range, or an inverted
-            range is answered `400`. A value with no `gte:`/`lte:` part is ignored.
+            a bound that is not a whole number, is out of range, an inverted
+            range, or a part without `gte:` or `lte:` is answered `400`.
 
         :param updated_at: Updated-date range filter. Same format and constraints as `createdAt`.
 
         :param size: File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
             Both bounds are optional. Values must be non-negative and at most
             1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-            when both are present.
+            when both are present. Anything else, also a part without `gte:`
+            or `lte:`, is answered `400`.
 
         :param flattened: Force flattened/recursive search (`true`) or direct top-level
             listing (`false`). When omitted, it's computed from whether any
@@ -7031,7 +7417,7 @@ class KnowledgeBaseSDK(BaseSDK):
             An unknown value is answered `400` (\"Invalid include value(s): ...\").
             Maximum 100 items.
 
-            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -7060,6 +7446,8 @@ class KnowledgeBaseSDK(BaseSDK):
             record_types=record_types,
             origins=origins,
             connector_ids=connector_ids,
+            author_ids=author_ids,
+            modifier_ids=modifier_ids,
             indexing_status=indexing_status,
             created_at=created_at,
             updated_at=updated_at,
@@ -7171,6 +7559,8 @@ class KnowledgeBaseSDK(BaseSDK):
         record_types: Optional[str] = None,
         origins: Optional[str] = None,
         connector_ids: Optional[str] = None,
+        author_ids: Optional[str] = None,
+        modifier_ids: Optional[str] = None,
         indexing_status: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -7227,9 +7617,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Request checking**
 
-        This route has no request validator of its own; the path values and the query
-        are checked by the connector service. Query parameters not listed here are
-        ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
+        The path values and the query are checked by the connector service. `kbIds`
+        is refused with `400`: send collection ids in `connectorIds`. Other query
+        parameters not listed here are ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
         (or `page` below 1 or `limit` outside 1-200) is answered `422`; other refusals,
         `page` above 50 and an unusable `cursor` included, are `400`.
 
@@ -7264,6 +7654,7 @@ class KnowledgeBaseSDK(BaseSDK):
         :param limit: Maximum number of items to return per page.
 
         :param sort_by: Field to sort results by. Omitted → default `updatedAt`.
+            `type` and `origin` list by name where the graph store keeps no such order.
             Any other value is answered `400` (\"Invalid sort_by: ...\").
 
         :param sort_order: Sort direction. Omitted → default `desc`. Read case-insensitively;
@@ -7273,6 +7664,8 @@ class KnowledgeBaseSDK(BaseSDK):
             (inclusive) after surrounding whitespace is removed, otherwise `400`.
             When provided, the endpoint searches across all
             descendants of the parent node.
+            A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+            Length counts UTF-16 units, so one emoji is two characters.
             A repeated `q` is joined with commas into one query, and a `q` sent as an object
             (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -7288,7 +7681,8 @@ class KnowledgeBaseSDK(BaseSDK):
             `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
             `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
             `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+            `PULL_REQUEST`,
             `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
             `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -7301,6 +7695,20 @@ class KnowledgeBaseSDK(BaseSDK):
             Maximum 100 items. No enum validation — any string is accepted, but
             non-existent IDs simply yield zero results.
 
+        :param author_ids: Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+            Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+            turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+            groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+            exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+            with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+        :param modifier_ids: Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+            modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+            flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+            have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+            nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+            `GET /search/people?role=editor`.
+
         :param indexing_status: Comma-separated list of indexing statuses to include. An unknown value
             is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
 
@@ -7312,13 +7720,15 @@ class KnowledgeBaseSDK(BaseSDK):
             Both bounds are optional (you may send just `gte:...` or just
             `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
             `gte` must be less than or equal to `lte` when both are present.
+            Anything else, also a part without `gte:` or `lte:`, is answered `400`.
 
         :param updated_at: Updated-date range filter. Same format and constraints as `createdAt`.
 
         :param size: File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
             Both bounds are optional. Values must be non-negative and at most
             1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-            when both are present.
+            when both are present. Anything else, also a part without `gte:`
+            or `lte:`, is answered `400`.
 
         :param flattened: Force flattened/recursive search (`true`) or direct top-level
             listing (`false`). When omitted, it's computed from whether any
@@ -7331,7 +7741,7 @@ class KnowledgeBaseSDK(BaseSDK):
             An unknown value is answered `400` (\"Invalid include value(s): ...\").
             Maximum 100 items.
 
-            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -7362,6 +7772,8 @@ class KnowledgeBaseSDK(BaseSDK):
             record_types=record_types,
             origins=origins,
             connector_ids=connector_ids,
+            author_ids=author_ids,
+            modifier_ids=modifier_ids,
             indexing_status=indexing_status,
             created_at=created_at,
             updated_at=updated_at,
@@ -7475,6 +7887,8 @@ class KnowledgeBaseSDK(BaseSDK):
         record_types: Optional[str] = None,
         origins: Optional[str] = None,
         connector_ids: Optional[str] = None,
+        author_ids: Optional[str] = None,
+        modifier_ids: Optional[str] = None,
         indexing_status: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -7531,9 +7945,9 @@ class KnowledgeBaseSDK(BaseSDK):
 
         **Request checking**
 
-        This route has no request validator of its own; the path values and the query
-        are checked by the connector service. Query parameters not listed here are
-        ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
+        The path values and the query are checked by the connector service. `kbIds`
+        is refused with `400`: send collection ids in `connectorIds`. Other query
+        parameters not listed here are ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
         (or `page` below 1 or `limit` outside 1-200) is answered `422`; other refusals,
         `page` above 50 and an unusable `cursor` included, are `400`.
 
@@ -7568,6 +7982,7 @@ class KnowledgeBaseSDK(BaseSDK):
         :param limit: Maximum number of items to return per page.
 
         :param sort_by: Field to sort results by. Omitted → default `updatedAt`.
+            `type` and `origin` list by name where the graph store keeps no such order.
             Any other value is answered `400` (\"Invalid sort_by: ...\").
 
         :param sort_order: Sort direction. Omitted → default `desc`. Read case-insensitively;
@@ -7577,6 +7992,8 @@ class KnowledgeBaseSDK(BaseSDK):
             (inclusive) after surrounding whitespace is removed, otherwise `400`.
             When provided, the endpoint searches across all
             descendants of the parent node.
+            A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+            Length counts UTF-16 units, so one emoji is two characters.
             A repeated `q` is joined with commas into one query, and a `q` sent as an object
             (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -7592,7 +8009,8 @@ class KnowledgeBaseSDK(BaseSDK):
             `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
             `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
             `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+            `PULL_REQUEST`,
             `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
             `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -7605,6 +8023,20 @@ class KnowledgeBaseSDK(BaseSDK):
             Maximum 100 items. No enum validation — any string is accepted, but
             non-existent IDs simply yield zero results.
 
+        :param author_ids: Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+            Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+            turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+            groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+            exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+            with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+        :param modifier_ids: Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+            modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+            flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+            have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+            nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+            `GET /search/people?role=editor`.
+
         :param indexing_status: Comma-separated list of indexing statuses to include. An unknown value
             is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
 
@@ -7616,13 +8048,15 @@ class KnowledgeBaseSDK(BaseSDK):
             Both bounds are optional (you may send just `gte:...` or just
             `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
             `gte` must be less than or equal to `lte` when both are present.
+            Anything else, also a part without `gte:` or `lte:`, is answered `400`.
 
         :param updated_at: Updated-date range filter. Same format and constraints as `createdAt`.
 
         :param size: File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
             Both bounds are optional. Values must be non-negative and at most
             1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-            when both are present.
+            when both are present. Anything else, also a part without `gte:`
+            or `lte:`, is answered `400`.
 
         :param flattened: Force flattened/recursive search (`true`) or direct top-level
             listing (`false`). When omitted, it's computed from whether any
@@ -7635,7 +8069,7 @@ class KnowledgeBaseSDK(BaseSDK):
             An unknown value is answered `400` (\"Invalid include value(s): ...\").
             Maximum 100 items.
 
-            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -7666,6 +8100,8 @@ class KnowledgeBaseSDK(BaseSDK):
             record_types=record_types,
             origins=origins,
             connector_ids=connector_ids,
+            author_ids=author_ids,
+            modifier_ids=modifier_ids,
             indexing_status=indexing_status,
             created_at=created_at,
             updated_at=updated_at,

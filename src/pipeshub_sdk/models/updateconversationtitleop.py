@@ -263,6 +263,8 @@ class UpdateConversationTitleConversationTypedDict(TypedDict):
     r"""User who soft-deleted this conversation."""
     metadata: NotRequired[Dict[str, Any]]
     r"""Free-form metadata attached to the conversation."""
+    rev: NotRequired[int]
+    r"""The conversation's change counter; it goes up each time the conversation changes."""
 
 
 class UpdateConversationTitleConversation(BaseModel):
@@ -370,6 +372,9 @@ class UpdateConversationTitleConversation(BaseModel):
     metadata: Optional[Dict[str, Any]] = None
     r"""Free-form metadata attached to the conversation."""
 
+    rev: Optional[int] = None
+    r"""The conversation's change counter; it goes up each time the conversation changes."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -385,6 +390,7 @@ class UpdateConversationTitleConversation(BaseModel):
                 "isDeleted",
                 "deletedBy",
                 "metadata",
+                "rev",
             ]
         )
         nullable_fields = set(["archivedBy"])

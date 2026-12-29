@@ -12,14 +12,23 @@ ConnectorToggleRequestType = Literal[
     "sync",
     "agent",
 ]
-r"""'sync' flips data synchronization; 'agent' flips use by agents"""
+r"""'sync' is data synchronization; 'agent' is use by agents"""
 
 
 class ConnectorToggleRequestTypedDict(TypedDict):
     type: ConnectorToggleRequestType
-    r"""'sync' flips data synchronization; 'agent' flips use by agents"""
+    r"""'sync' is data synchronization; 'agent' is use by agents"""
+    enabled: NotRequired[bool]
+    r"""The state wanted. Omitted, the current state is flipped."""
     full_sync: NotRequired[bool]
     r"""When turning sync on, start from scratch"""
+    for_config_save: NotRequired[bool]
+    r"""Turning sync off only so a configuration change can be saved. This off's own marker hides nothing
+    for 30 minutes, whatever `recordsWhenOff` says; after that, a connector still off is treated as
+    turned off, and `recordsWhenOff` applies. It does not override another reason to hide: with `hide`,
+    a connector an admin turned off, or whose sign-in was rejected more than a day ago, stays hidden.
+
+    """
     device_id: NotRequired[str]
     r"""Local FS only"""
     device_name: NotRequired[str]
@@ -28,10 +37,23 @@ class ConnectorToggleRequestTypedDict(TypedDict):
 
 class ConnectorToggleRequest(BaseModel):
     type: ConnectorToggleRequestType
-    r"""'sync' flips data synchronization; 'agent' flips use by agents"""
+    r"""'sync' is data synchronization; 'agent' is use by agents"""
+
+    enabled: Optional[bool] = None
+    r"""The state wanted. Omitted, the current state is flipped."""
 
     full_sync: Annotated[Optional[bool], pydantic.Field(alias="fullSync")] = False
     r"""When turning sync on, start from scratch"""
+
+    for_config_save: Annotated[
+        Optional[bool], pydantic.Field(alias="forConfigSave")
+    ] = False
+    r"""Turning sync off only so a configuration change can be saved. This off's own marker hides nothing
+    for 30 minutes, whatever `recordsWhenOff` says; after that, a connector still off is treated as
+    turned off, and `recordsWhenOff` applies. It does not override another reason to hide: with `hide`,
+    a connector an admin turned off, or whose sign-in was rejected more than a day ago, stays hidden.
+
+    """
 
     device_id: Annotated[Optional[str], pydantic.Field(alias="deviceId")] = None
     r"""Local FS only"""
@@ -41,7 +63,9 @@ class ConnectorToggleRequest(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["fullSync", "deviceId", "deviceName"])
+        optional_fields = set(
+            ["enabled", "fullSync", "forConfigSave", "deviceId", "deviceName"]
+        )
         serialized = handler(self)
         m = {}
 

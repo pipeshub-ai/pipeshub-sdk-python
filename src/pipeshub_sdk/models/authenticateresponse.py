@@ -15,19 +15,19 @@ from typing_extensions import TypeAliasType
 
 AuthenticateResponseTypedDict = TypeAliasType(
     "AuthenticateResponseTypedDict",
-    Union[AuthenticateFinalResponseTypedDict, AuthenticateMultiStepResponseTypedDict],
+    Union[AuthenticateMultiStepResponseTypedDict, AuthenticateFinalResponseTypedDict],
 )
 r"""Either the next step in a multi-factor flow (`status`, `nextStep`, `allowedMethods`, `authProviders`)
-or final tokens (`message`, `accessToken`, `refreshToken`).
+or final tokens (`message`, `accessToken`, and `refreshToken` or `session: cookie`).
 
 """
 
 
 AuthenticateResponse = TypeAliasType(
     "AuthenticateResponse",
-    Union[AuthenticateFinalResponse, AuthenticateMultiStepResponse],
+    Union[AuthenticateMultiStepResponse, AuthenticateFinalResponse],
 )
 r"""Either the next step in a multi-factor flow (`status`, `nextStep`, `allowedMethods`, `authProviders`)
-or final tokens (`message`, `accessToken`, `refreshToken`).
+or final tokens (`message`, `accessToken`, and `refreshToken` or `session: cookie`).
 
 """

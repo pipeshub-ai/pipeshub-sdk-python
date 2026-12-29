@@ -15,7 +15,7 @@ class ResetPasswordRequestTypedDict(TypedDict):
     r"""The password the account has now. The validator treats it as optional; the handler then refuses a missing or empty value with `400`."""
     new_password: str
     r"""The new password: at least 8 characters with an uppercase letter, a
-    lowercase letter, a digit and one of `#?!@$%^&*-`, at most 72 bytes, and
+    lowercase letter, a digit and a symbol (not a letter A-Z, digit or space), at most 72 bytes, and
     different from the current one. A value that breaks these rules is
     refused by the handler with `400`.
 
@@ -32,7 +32,7 @@ class ResetPasswordRequest(BaseModel):
 
     new_password: Annotated[str, pydantic.Field(alias="newPassword")]
     r"""The new password: at least 8 characters with an uppercase letter, a
-    lowercase letter, a digit and one of `#?!@$%^&*-`, at most 72 bytes, and
+    lowercase letter, a digit and a symbol (not a letter A-Z, digit or space), at most 72 bytes, and
     different from the current one. A value that breaks these rules is
     refused by the handler with `400`.
 

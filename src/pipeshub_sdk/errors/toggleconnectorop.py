@@ -3,6 +3,7 @@
 from __future__ import annotations
 from .errorresponse import ErrorResponseData
 from .localfsdesktoprefusal_error import LocalFsDesktopRefusalErrorData
+from .ratelimiterrorresponse import RateLimitErrorResponseData
 from dataclasses import dataclass, field
 import httpx
 from pipeshub_sdk.errors import PipeshubError
@@ -10,16 +11,40 @@ from typing import Optional, Union
 from typing_extensions import TypeAliasType
 
 
+ToggleConnectorTooManyRequestsUnion = TypeAliasType(
+    "ToggleConnectorTooManyRequestsUnion",
+    Union[RateLimitErrorResponseData, ErrorResponseData],
+)
+r"""The source rate-limited the connection test; nothing was turned on. Try again after `Retry-After` seconds when it is sent."""
+
+
+@dataclass(unsafe_hash=True)
+class ToggleConnectorTooManyRequests(PipeshubError):
+    r"""The source rate-limited the connection test; nothing was turned on. Try again after `Retry-After` seconds when it is sent."""
+
+    data: ToggleConnectorTooManyRequestsUnion = field(hash=False)
+
+    def __init__(
+        self,
+        data: ToggleConnectorTooManyRequestsUnion,
+        raw_response: httpx.Response,
+        body: Optional[str] = None,
+    ):
+        message = body or raw_response.text
+        super().__init__(message, raw_response, body)
+        object.__setattr__(self, "data", data)
+
+
 ToggleConnectorConflictUnion = TypeAliasType(
     "ToggleConnectorConflictUnion",
     Union[LocalFsDesktopRefusalErrorData, ErrorResponseData],
 )
-r"""A Local FS desktop refusal, or the connector is locked"""
+r"""A Local FS desktop refusal, the connector is locked, or it is being deleted. Also, with nothing turned on, the connection to the source has expired or been revoked (reconnect it from Connector Settings), or the server may not reach the source's address (a self-hosted URL that does not resolve or is not allowed); the message says which."""
 
 
 @dataclass(unsafe_hash=True)
 class ToggleConnectorConflict(PipeshubError):
-    r"""A Local FS desktop refusal, or the connector is locked"""
+    r"""A Local FS desktop refusal, the connector is locked, or it is being deleted. Also, with nothing turned on, the connection to the source has expired or been revoked (reconnect it from Connector Settings), or the server may not reach the source's address (a self-hosted URL that does not resolve or is not allowed); the message says which."""
 
     data: ToggleConnectorConflictUnion = field(hash=False)
 

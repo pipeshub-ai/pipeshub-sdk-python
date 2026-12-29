@@ -56,8 +56,10 @@ class OAuthConfigConfig(BaseModel):
 
 
 class OAuthConfigTypedDict(TypedDict):
-    r"""A saved OAuth app for a connector type. Admins also get `config` (secrets masked when HIDE_SECRET_CONFIG is on) and, in lists, the provider endpoints."""
+    r"""A saved OAuth app for a connector type. Admins also get `config` (secrets masked unless the server sets HIDE_SECRET_CONFIG=false) and, in lists, the provider endpoints, for the organization's apps only."""
 
+    personal: NotRequired[bool]
+    r"""Present, and `true`, on the caller's own app, which only they can see, link and sign in with. Such an app never comes with `config`."""
     id: NotRequired[str]
     r"""OAuth app ID: the `oauthConfigId` to link a connector to"""
     oauth_instance_name: NotRequired[str]
@@ -86,7 +88,10 @@ class OAuthConfigTypedDict(TypedDict):
 
 
 class OAuthConfig(BaseModel):
-    r"""A saved OAuth app for a connector type. Admins also get `config` (secrets masked when HIDE_SECRET_CONFIG is on) and, in lists, the provider endpoints."""
+    r"""A saved OAuth app for a connector type. Admins also get `config` (secrets masked unless the server sets HIDE_SECRET_CONFIG=false) and, in lists, the provider endpoints, for the organization's apps only."""
+
+    personal: Optional[bool] = None
+    r"""Present, and `true`, on the caller's own app, which only they can see, link and sign in with. Such an app never comes with `config`."""
 
     id: Annotated[Optional[str], pydantic.Field(alias="_id")] = None
     r"""OAuth app ID: the `oauthConfigId` to link a connector to"""
@@ -145,6 +150,7 @@ class OAuthConfig(BaseModel):
     def serialize_model(self, handler):
         optional_fields = set(
             [
+                "personal",
                 "_id",
                 "oauthInstanceName",
                 "connectorType",

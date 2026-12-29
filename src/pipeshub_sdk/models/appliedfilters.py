@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 from .appliedfilternode import AppliedFilterNode, AppliedFilterNodeTypedDict
+from .appliedfilternode_input import (
+    AppliedFilterNodeInput,
+    AppliedFilterNodeInputTypedDict,
+)
 from .redactedsource import RedactedSource, RedactedSourceTypedDict
-from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
+from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL, UnrecognizedStr
 import pydantic
 from pydantic import model_serializer
-from typing import List, Optional, Union
+from typing import List, Literal, Optional, Union
 from typing_extensions import Annotated, NotRequired, TypeAliasType, TypedDict
 
 
@@ -50,10 +54,52 @@ RecordsExactTypedDict = TypeAliasType(
 RecordsExact = TypeAliasType("RecordsExact", Union[RedactedSource, AppliedFilterNode])
 
 
+AppliedFiltersRole = Union[
+    Literal[
+        "assignee",
+        "reporter",
+        "creator",
+        "author",
+        "owner",
+        "editor",
+        "shared_with",
+        "reviewer",
+        "recipient",
+        "lead",
+        "mentioned",
+        "involved",
+    ],
+    UnrecognizedStr,
+]
+
+
+class PersonTypedDict(TypedDict):
+    roles: List[AppliedFiltersRole]
+    ids: List[str]
+    labels: List[str]
+
+
+class Person(BaseModel):
+    roles: List[AppliedFiltersRole]
+
+    ids: List[str]
+
+    labels: List[str]
+
+
 class AppliedFiltersTypedDict(TypedDict):
-    r"""Rich filter state selected by the user, used for display and persistence only.
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
     This mirrors the active selection shown in the UI and is distinct from the
     machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
 
     """
 
@@ -67,12 +113,89 @@ class AppliedFiltersTypedDict(TypedDict):
     r"""Applied folder and record filter nodes (each with everything under it)"""
     records_exact: NotRequired[List[RecordsExactTypedDict]]
     r"""Applied record filter nodes selected alone"""
+    narrowed: NotRequired[bool]
+    r"""In a project chat, whether the chat's sources were narrowed when the question was asked. A reopened chat
+    goes on with the project's own sources when `false`, and with the lists here, less the sources the question
+    named with @ only (`mentioned` without `picked`), when `true`. A follow-up of the MCP server's chat tool
+    does the same. Sent as `true` beside `noSources`, no source is searched even once the chat has left its
+    project, except folders and records the request names itself in `filters`. When the request sent no
+    `appliedFilters`, the server sets it from `filters` and `noSources`; it also stores empty `apps` and `kb`
+    when the question was limited by dates, people or entity filters alone. In any other chat the web app sends
+    `true` with a question asked while none of the chat's sources could be opened, so that the chat stays
+    limited. Absent on older messages and otherwise.
+
+    """
+    limited_further: NotRequired[bool]
+    r"""True when the question was also limited by `filters.people` or `filters.entityFilters` that are not stored
+    here. The MCP server's chat tool can't repeat them, so its follow-up is answered with 422. Absent otherwise;
+    ignored in a request.
+
+    """
+    people: NotRequired[List[PersonTypedDict]]
+    r"""The Author clauses the person picked, for display and replay. Never used for retrieval: the machine-readable
+    `filters.people` scopes the search. `labels` holds the display names the client chose, so a replayed chat shows
+    the same chips; the server does not read them to find a person.
+
+    """
+    created_after: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    created_before: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    modified_after: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    modified_before: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
 
 
 class AppliedFilters(BaseModel):
-    r"""Rich filter state selected by the user, used for display and persistence only.
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
     This mirrors the active selection shown in the UI and is distinct from the
     machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
 
     """
 
@@ -95,9 +218,386 @@ class AppliedFilters(BaseModel):
     ] = None
     r"""Applied record filter nodes selected alone"""
 
+    narrowed: Optional[bool] = None
+    r"""In a project chat, whether the chat's sources were narrowed when the question was asked. A reopened chat
+    goes on with the project's own sources when `false`, and with the lists here, less the sources the question
+    named with @ only (`mentioned` without `picked`), when `true`. A follow-up of the MCP server's chat tool
+    does the same. Sent as `true` beside `noSources`, no source is searched even once the chat has left its
+    project, except folders and records the request names itself in `filters`. When the request sent no
+    `appliedFilters`, the server sets it from `filters` and `noSources`; it also stores empty `apps` and `kb`
+    when the question was limited by dates, people or entity filters alone. In any other chat the web app sends
+    `true` with a question asked while none of the chat's sources could be opened, so that the chat stays
+    limited. Absent on older messages and otherwise.
+
+    """
+
+    limited_further: Annotated[
+        Optional[bool], pydantic.Field(alias="limitedFurther")
+    ] = None
+    r"""True when the question was also limited by `filters.people` or `filters.entityFilters` that are not stored
+    here. The MCP server's chat tool can't repeat them, so its follow-up is answered with 422. Absent otherwise;
+    ignored in a request.
+
+    """
+
+    people: Optional[List[Person]] = None
+    r"""The Author clauses the person picked, for display and replay. Never used for retrieval: the machine-readable
+    `filters.people` scopes the search. `labels` holds the display names the client chose, so a replayed chat shows
+    the same chips; the server does not read them to find a person.
+
+    """
+
+    created_after: Annotated[Optional[str], pydantic.Field(alias="createdAfter")] = None
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    created_before: Annotated[Optional[str], pydantic.Field(alias="createdBefore")] = (
+        None
+    )
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    modified_after: Annotated[Optional[str], pydantic.Field(alias="modifiedAfter")] = (
+        None
+    )
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    modified_before: Annotated[
+        Optional[str], pydantic.Field(alias="modifiedBefore")
+    ] = None
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["apps", "kb", "recordGroups", "records", "recordsExact"])
+        optional_fields = set(
+            [
+                "apps",
+                "kb",
+                "recordGroups",
+                "records",
+                "recordsExact",
+                "narrowed",
+                "limitedFurther",
+                "people",
+                "createdAfter",
+                "createdBefore",
+                "modifiedAfter",
+                "modifiedBefore",
+            ]
+        )
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
+
+
+AppInputTypedDict = TypeAliasType(
+    "AppInputTypedDict", Union[RedactedSourceTypedDict, AppliedFilterNodeInputTypedDict]
+)
+
+
+AppInput = TypeAliasType("AppInput", Union[RedactedSource, AppliedFilterNodeInput])
+
+
+KbInputTypedDict = TypeAliasType(
+    "KbInputTypedDict", Union[RedactedSourceTypedDict, AppliedFilterNodeInputTypedDict]
+)
+
+
+KbInput = TypeAliasType("KbInput", Union[RedactedSource, AppliedFilterNodeInput])
+
+
+RecordGroupInputTypedDict = TypeAliasType(
+    "RecordGroupInputTypedDict",
+    Union[RedactedSourceTypedDict, AppliedFilterNodeInputTypedDict],
+)
+
+
+RecordGroupInput = TypeAliasType(
+    "RecordGroupInput", Union[RedactedSource, AppliedFilterNodeInput]
+)
+
+
+RecordInputTypedDict = TypeAliasType(
+    "RecordInputTypedDict",
+    Union[RedactedSourceTypedDict, AppliedFilterNodeInputTypedDict],
+)
+
+
+RecordInput = TypeAliasType(
+    "RecordInput", Union[RedactedSource, AppliedFilterNodeInput]
+)
+
+
+RecordsExactInputTypedDict = TypeAliasType(
+    "RecordsExactInputTypedDict",
+    Union[RedactedSourceTypedDict, AppliedFilterNodeInputTypedDict],
+)
+
+
+RecordsExactInput = TypeAliasType(
+    "RecordsExactInput", Union[RedactedSource, AppliedFilterNodeInput]
+)
+
+
+class AppliedFiltersInputTypedDict(TypedDict):
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
+    This mirrors the active selection shown in the UI and is distinct from the
+    machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
+
+    """
+
+    apps: NotRequired[List[AppInputTypedDict]]
+    r"""Applied app/connector filter nodes"""
+    kb: NotRequired[List[KbInputTypedDict]]
+    r"""Applied knowledge-base filter nodes"""
+    record_groups: NotRequired[List[RecordGroupInputTypedDict]]
+    r"""Applied record-group filter nodes"""
+    records: NotRequired[List[RecordInputTypedDict]]
+    r"""Applied folder and record filter nodes (each with everything under it)"""
+    records_exact: NotRequired[List[RecordsExactInputTypedDict]]
+    r"""Applied record filter nodes selected alone"""
+    narrowed: NotRequired[bool]
+    r"""In a project chat, whether the chat's sources were narrowed when the question was asked. A reopened chat
+    goes on with the project's own sources when `false`, and with the lists here, less the sources the question
+    named with @ only (`mentioned` without `picked`), when `true`. A follow-up of the MCP server's chat tool
+    does the same. Sent as `true` beside `noSources`, no source is searched even once the chat has left its
+    project, except folders and records the request names itself in `filters`. When the request sent no
+    `appliedFilters`, the server sets it from `filters` and `noSources`; it also stores empty `apps` and `kb`
+    when the question was limited by dates, people or entity filters alone. In any other chat the web app sends
+    `true` with a question asked while none of the chat's sources could be opened, so that the chat stays
+    limited. Absent on older messages and otherwise.
+
+    """
+    people: NotRequired[List[PersonTypedDict]]
+    r"""The Author clauses the person picked, for display and replay. Never used for retrieval: the machine-readable
+    `filters.people` scopes the search. `labels` holds the display names the client chose, so a replayed chat shows
+    the same chips; the server does not read them to find a person.
+
+    """
+    created_after: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    created_before: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    modified_after: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    modified_before: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+
+class AppliedFiltersInput(BaseModel):
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
+    This mirrors the active selection shown in the UI and is distinct from the
+    machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
+
+    """
+
+    apps: Optional[List[AppInput]] = None
+    r"""Applied app/connector filter nodes"""
+
+    kb: Optional[List[KbInput]] = None
+    r"""Applied knowledge-base filter nodes"""
+
+    record_groups: Annotated[
+        Optional[List[RecordGroupInput]], pydantic.Field(alias="recordGroups")
+    ] = None
+    r"""Applied record-group filter nodes"""
+
+    records: Optional[List[RecordInput]] = None
+    r"""Applied folder and record filter nodes (each with everything under it)"""
+
+    records_exact: Annotated[
+        Optional[List[RecordsExactInput]], pydantic.Field(alias="recordsExact")
+    ] = None
+    r"""Applied record filter nodes selected alone"""
+
+    narrowed: Optional[bool] = None
+    r"""In a project chat, whether the chat's sources were narrowed when the question was asked. A reopened chat
+    goes on with the project's own sources when `false`, and with the lists here, less the sources the question
+    named with @ only (`mentioned` without `picked`), when `true`. A follow-up of the MCP server's chat tool
+    does the same. Sent as `true` beside `noSources`, no source is searched even once the chat has left its
+    project, except folders and records the request names itself in `filters`. When the request sent no
+    `appliedFilters`, the server sets it from `filters` and `noSources`; it also stores empty `apps` and `kb`
+    when the question was limited by dates, people or entity filters alone. In any other chat the web app sends
+    `true` with a question asked while none of the chat's sources could be opened, so that the chat stays
+    limited. Absent on older messages and otherwise.
+
+    """
+
+    people: Optional[List[Person]] = None
+    r"""The Author clauses the person picked, for display and replay. Never used for retrieval: the machine-readable
+    `filters.people` scopes the search. `labels` holds the display names the client chose, so a replayed chat shows
+    the same chips; the server does not read them to find a person.
+
+    """
+
+    created_after: Annotated[Optional[str], pydantic.Field(alias="createdAfter")] = None
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    created_before: Annotated[Optional[str], pydantic.Field(alias="createdBefore")] = (
+        None
+    )
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    modified_after: Annotated[Optional[str], pydantic.Field(alias="modifiedAfter")] = (
+        None
+    )
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    modified_before: Annotated[
+        Optional[str], pydantic.Field(alias="modifiedBefore")
+    ] = None
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(
+            [
+                "apps",
+                "kb",
+                "recordGroups",
+                "records",
+                "recordsExact",
+                "narrowed",
+                "people",
+                "createdAfter",
+                "createdBefore",
+                "modifiedAfter",
+                "modifiedBefore",
+            ]
+        )
         serialized = handler(self)
         m = {}
 
@@ -114,5 +614,9 @@ class AppliedFilters(BaseModel):
 
 try:
     AppliedFilters.model_rebuild()
+except NameError:
+    pass
+try:
+    AppliedFiltersInput.model_rebuild()
 except NameError:
     pass

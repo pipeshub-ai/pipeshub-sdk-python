@@ -17,7 +17,7 @@ from pipeshub_sdk.types import (
     UNSET_SENTINEL,
 )
 from pydantic import model_serializer
-from typing import List
+from typing import List, Optional
 from typing_extensions import NotRequired, TypedDict
 
 
@@ -70,27 +70,69 @@ class NavigateKnowledgeGraphResponseSchemaCurrent(BaseModel):
 class NavigateKnowledgeGraphResponseSchemaPaginationTypedDict(TypedDict):
     r"""Pagination envelope for a navigate listing."""
 
-    page: int
+    page: Nullable[int]
+    r"""The page number asked for. Null on a page reached by `cursor`: such a page has a position (`start_index`), not a number."""
     limit: int
     total: int
-    r"""Total children of the current node, ignoring pagination."""
+    r"""Total children of the current node, ignoring pagination. A lower bound when `total_capped` is `true`."""
     has_next: bool
     has_prev: bool
+    start_index: NotRequired[Nullable[int]]
+    r"""1-based position of the page's first row in the listing. Null when the listing does not report it."""
+    total_capped: NotRequired[bool]
+    r"""`true` when the listing stopped counting at a cap, so `total` is a lower bound and more children exist. Page with `has_next` and `next_cursor`, not with the total."""
+    next_cursor: NotRequired[Nullable[str]]
+    r"""Pass as `cursor` to get the next page. Null on the last page, and for a root that lists the items a connection's limit names, which pages by `page` only."""
 
 
 class NavigateKnowledgeGraphResponseSchemaPagination(BaseModel):
     r"""Pagination envelope for a navigate listing."""
 
-    page: int
+    page: Nullable[int]
+    r"""The page number asked for. Null on a page reached by `cursor`: such a page has a position (`start_index`), not a number."""
 
     limit: int
 
     total: int
-    r"""Total children of the current node, ignoring pagination."""
+    r"""Total children of the current node, ignoring pagination. A lower bound when `total_capped` is `true`."""
 
     has_next: bool
 
     has_prev: bool
+
+    start_index: OptionalNullable[int] = UNSET
+    r"""1-based position of the page's first row in the listing. Null when the listing does not report it."""
+
+    total_capped: Optional[bool] = None
+    r"""`true` when the listing stopped counting at a cap, so `total` is a lower bound and more children exist. Page with `has_next` and `next_cursor`, not with the total."""
+
+    next_cursor: OptionalNullable[str] = UNSET
+    r"""Pass as `cursor` to get the next page. Null on the last page, and for a root that lists the items a connection's limit names, which pages by `page` only."""
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["start_index", "total_capped", "next_cursor"])
+        nullable_fields = set(["page", "start_index", "next_cursor"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
+
+            if val != UNSET_SENTINEL:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
+                    m[k] = val
+
+        return m
 
 
 class NavigateKnowledgeGraphResponseSchemaTypedDict(TypedDict):
@@ -110,7 +152,7 @@ class NavigateKnowledgeGraphResponseSchemaTypedDict(TypedDict):
     rows: List[KnowledgeGraphNodeRowSchemaTypedDict]
     r"""The current node's children for this page. With `depth` > 1 this is a flat list of all descendants up to that depth, each row carrying its own `level`."""
     related: List[KnowledgeGraphNodeRowSchemaTypedDict]
-    r"""Cross-referenced records (non-containment edges), e.g. the Confluence page linked from a Jira ticket. Page 1 only."""
+    r"""Cross-referenced records (non-containment edges), e.g. the Confluence page linked from a Jira ticket. For a mail, first the mails before and after it in its email thread, oldest first (up to 5 each way). Page 1 only."""
     pagination: Nullable[NavigateKnowledgeGraphResponseSchemaPaginationTypedDict]
     web_url: Nullable[str]
     indexing_status: Nullable[str]
@@ -150,7 +192,7 @@ class NavigateKnowledgeGraphResponseSchema(BaseModel):
     r"""The current node's children for this page. With `depth` > 1 this is a flat list of all descendants up to that depth, each row carrying its own `level`."""
 
     related: List[KnowledgeGraphNodeRowSchema]
-    r"""Cross-referenced records (non-containment edges), e.g. the Confluence page linked from a Jira ticket. Page 1 only."""
+    r"""Cross-referenced records (non-containment edges), e.g. the Confluence page linked from a Jira ticket. For a mail, first the mails before and after it in its email thread, oldest first (up to 5 each way). Page 1 only."""
 
     pagination: Nullable[NavigateKnowledgeGraphResponseSchemaPagination]
 

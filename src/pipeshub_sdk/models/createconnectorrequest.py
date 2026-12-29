@@ -55,11 +55,10 @@ class CreateConnectorRequestTypedDict(TypedDict):
     r"""`type` from the registry"""
     instance_name: str
     scope: ConnectorScope
-    r"""Scope determines visibility and access control for connectors:<br>
-    <ul>
-    <li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-    <li><code>personal</code> - Private to the creating user only</li>
-    </ul>
+    r"""Scope determines visibility and access control for connectors:
+
+    - `team` - Available to all users in the organization (admin-only creation)
+    - `personal` - Private to the creating user only
 
     """
     auth_type: NotRequired[ConnectorAuthType]
@@ -76,11 +75,10 @@ class CreateConnectorRequest(BaseModel):
     instance_name: Annotated[str, pydantic.Field(alias="instanceName")]
 
     scope: ConnectorScope
-    r"""Scope determines visibility and access control for connectors:<br>
-    <ul>
-    <li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-    <li><code>personal</code> - Private to the creating user only</li>
-    </ul>
+    r"""Scope determines visibility and access control for connectors:
+
+    - `team` - Available to all users in the organization (admin-only creation)
+    - `personal` - Private to the creating user only
 
     """
 

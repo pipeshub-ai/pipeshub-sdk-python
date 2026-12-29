@@ -16,7 +16,9 @@ class OAuthApps(BaseSDK):
     or organizations. Each app receives a client ID and secret for authentication.
 
     **Who can see which apps**
-    - **Everyone (including org admins)** sees and manages only OAuth apps **they created** (`createdBy`). Other members' apps are hidden (not listed; individual operations return not found).
+    - **Members** see and manage only OAuth apps **they created** (`createdBy`). Other members' apps are hidden (not listed; individual operations return not found).
+    - **Org admins** see every OAuth app of their organization (internal and dynamically registered clients excepted), with its creator, and may view, suspend, activate or delete any of them and list or revoke its tokens. An admin may also choose the service account an app's tokens act as (`token-identity`). Changing the app itself (`PUT /oauth-clients/{appId}`, `regenerate-secret`) stays with its creator; an admin gets `404` on someone else's app there, as a member does.
+    - **Deleting a user** hands the apps they created to the admin who deleted them, so other people's connections keep working. An app whose own `client_credentials` tokens act as that user (no service account named) is deleted instead, with its tokens.
 
     **Session only**
     - Every `/oauth-clients/*` route requires the user's interactive session JWT. OAuth access tokens and personal access tokens (`phpat_...`) are rejected with `403`, so a token issued to a client can never register, reconfigure, or revoke clients on its own.
@@ -24,6 +26,7 @@ class OAuthApps(BaseSDK):
     **Who authorizes vs. client credentials**
     - **Authorization code:** Any authenticated user in the workspace may complete consent for a valid `client_id`; issued tokens represent **that user**.
     - **Client credentials:** Access tokens represent the **service account the app is pointed at**, never the caller. An app that allows this grant must name one at creation, and only an administrator may choose it. Apps created before that rule, and never bound, still represent the **OAuth app creator** — the fallback this rule exists to remove.
+    - **Agents and chat need a person:** agents and the assistant answer as the person asking, so a token with no person behind it (a `client_credentials` token, or a service account's own token) gets `403` on every route that runs an agent or a chat turn, starts or continues a run, or creates, resumes or runs a schedule. An integration that chats uses a personal access token or a user's OAuth token; a delegated token acts as its person and is accepted.
 
     **Scopes**
     - `GET /oauth-clients/scopes` returns scopes grouped by category for the **signed-in user's role**.
@@ -48,6 +51,7 @@ class OAuthApps(BaseSDK):
         limit: Optional[int] = 20,
         status: Optional[models.ListOAuthAppsStatus] = None,
         search: Optional[str] = None,
+        created_by: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -55,7 +59,9 @@ class OAuthApps(BaseSDK):
     ) -> models.OAuthAppListResponse:
         r"""List OAuth apps
 
-        Returns a paginated list of OAuth apps registered by the signed-in user. Access is creator-scoped — even org admins only see apps they created themselves, so this endpoint is safe to use for per-user developer dashboards without leaking org-wide app metadata.
+        Returns a paginated list of OAuth apps. A member gets the apps they registered. An org admin gets every app of the organization (internal and dynamically registered clients excepted), each with `createdBy`, `createdByName` and `createdByEmail`, so an app registered under a misleading name can be found and suspended or deleted.
+
+        `createdBy` narrows the list to one person's apps; an admin uses it to see what a user leaves behind before deleting them. For a member, any `createdBy` other than their own id yields an empty page.
 
         Each entry carries the full app configuration except the client secret, which is only ever returned at creation time and immediately after a regeneration.
 
@@ -70,6 +76,7 @@ class OAuthApps(BaseSDK):
 
         :param status: Filter by status. `revoked` always yields an empty page, because an app only becomes revoked by being deleted and deleted apps are never listed.
         :param search: Search by app name or description (case-insensitive)
+        :param created_by: Only apps created by this user (24-character hex id). A member gets an empty page for anyone but themselves.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -90,6 +97,7 @@ class OAuthApps(BaseSDK):
             limit=limit,
             status=status,
             search=search,
+            created_by=created_by,
         )
 
         req = self._build_request(
@@ -138,19 +146,14 @@ class OAuthApps(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.OAuthAppListResponse, http_res)
-        if utils.match_response(http_res, "400", "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["401", "403"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -174,6 +177,7 @@ class OAuthApps(BaseSDK):
         limit: Optional[int] = 20,
         status: Optional[models.ListOAuthAppsStatus] = None,
         search: Optional[str] = None,
+        created_by: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -181,7 +185,9 @@ class OAuthApps(BaseSDK):
     ) -> models.OAuthAppListResponse:
         r"""List OAuth apps
 
-        Returns a paginated list of OAuth apps registered by the signed-in user. Access is creator-scoped — even org admins only see apps they created themselves, so this endpoint is safe to use for per-user developer dashboards without leaking org-wide app metadata.
+        Returns a paginated list of OAuth apps. A member gets the apps they registered. An org admin gets every app of the organization (internal and dynamically registered clients excepted), each with `createdBy`, `createdByName` and `createdByEmail`, so an app registered under a misleading name can be found and suspended or deleted.
+
+        `createdBy` narrows the list to one person's apps; an admin uses it to see what a user leaves behind before deleting them. For a member, any `createdBy` other than their own id yields an empty page.
 
         Each entry carries the full app configuration except the client secret, which is only ever returned at creation time and immediately after a regeneration.
 
@@ -196,6 +202,7 @@ class OAuthApps(BaseSDK):
 
         :param status: Filter by status. `revoked` always yields an empty page, because an app only becomes revoked by being deleted and deleted apps are never listed.
         :param search: Search by app name or description (case-insensitive)
+        :param created_by: Only apps created by this user (24-character hex id). A member gets an empty page for anyone but themselves.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -216,6 +223,7 @@ class OAuthApps(BaseSDK):
             limit=limit,
             status=status,
             search=search,
+            created_by=created_by,
         )
 
         req = self._build_request_async(
@@ -264,19 +272,14 @@ class OAuthApps(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.OAuthAppListResponse, http_res)
-        if utils.match_response(http_res, "400", "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["401", "403"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -320,7 +323,7 @@ class OAuthApps(BaseSDK):
     ) -> models.CreateOAuthAppResponse:
         r"""Create OAuth app
 
-        Register a new OAuth app for the organization. Any authenticated org member may create apps; the creator is recorded as the app's owner and is the only user who can subsequently read, update, suspend, activate, regenerate the secret of, or delete it.
+        Register a new OAuth app for the organization. Any authenticated org member may create apps; the creator is recorded as the app's owner and is the only user who can subsequently update it or regenerate its secret. The creator and the org's admins can read, suspend, activate or delete it.
 
         The `clientSecret` is returned in this response **only** — it is stored hashed server-side and cannot be retrieved later. Persist it before exiting the create flow; if it is ever lost, rotate via `POST /oauth-clients/{appId}/regenerate-secret`.
 
@@ -343,13 +346,14 @@ class OAuthApps(BaseSDK):
         :param redirect_uris: Allowed redirect URIs (max 10). Required when an effective grant list includes `authorization_code`
             (including the default when `allowedGrantTypes` is omitted).
             Each URI must parse as a URL (`VALIDATION_ERROR` otherwise), and the service then refuses with
-            `400 OAUTH_INVALID_REDIRECT_URI` any URI that is not `https:` and whose host is not `localhost` or
-            `127.0.0.1` (any scheme is let through on those two hosts), or that carries a fragment.
+            `400 OAUTH_INVALID_REDIRECT_URI` any URI that is not `https:` and whose host is not `localhost`,
+            `127.0.0.1` or `[::1]`, or that carries a fragment (a lone `#` too), a user name or password, a `*`,
+            whitespace, or `https:` without its `//`. On those loopback hosts `http:` and an app's own
+            scheme are accepted, but never `javascript:`, `data:`, `file:`, `vbscript:`, `blob:`, `about:`,
+            `filesystem:`, `ftp:`, `ws:` or `wss:`.
             The one exception is the literal `cursor://anysphere.cursor-mcp/oauth/callback`.
-            Both checks use WHATWG `new URL()`, so the scheme and a `localhost` host match in any case,
-            `https:` may be followed by any number of `/` or `\` (or none), and surrounding whitespace is
-            allowed and trimmed before the URI is stored; the URI is otherwise stored as sent. `https://`
-            with no host does not parse. The pattern approximates these rules.
+            Both checks use WHATWG `new URL()`, so the scheme and a `localhost` host match in any case. The
+            URI is stored as sent. `https://` with no host does not parse. The pattern approximates these rules.
 
         :param allowed_grant_types: Allowed grant types. Defaults to `[\"authorization_code\", \"refresh_token\"]` if omitted (applied by the service, not Zod).
 
@@ -358,7 +362,7 @@ class OAuthApps(BaseSDK):
         :param terms_of_service_url: Terms of service URL. Must parse as a URL (`z.string().url()`); the pattern is the closest JSON Schema can say.
         :param is_confidential: Whether the app can securely store secrets.
             - `true`: Server-side app (secret required for token requests)
-            - `false`: Browser/mobile app (must use PKCE)
+            - `false`: Browser/mobile app (must use PKCE). A public app cannot be created with `client_credentials`, and an update cannot add the grant to one; a public app that already had it before this rule keeps it.
 
         :param access_token_lifetime: Access token lifetime in seconds (300–86400)
         :param refresh_token_lifetime: Refresh token lifetime in seconds (3600–31536000)
@@ -367,7 +371,10 @@ class OAuthApps(BaseSDK):
             token's by its owner. Search, chat, agent chat and every record read by
             id stay inside it, and inside the connecting user's own permissions.
             Omit it for everything the user can see. Sent, it must name at least one id and at
-            most 50 in all, since it is signed into every token the app gets.
+            most 50 in all, since it is signed into every token the app gets. A
+            personal access token's owner can change its limit later with
+            `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+            signed one, is then what the token can reach.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -457,15 +464,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -509,7 +514,7 @@ class OAuthApps(BaseSDK):
     ) -> models.CreateOAuthAppResponse:
         r"""Create OAuth app
 
-        Register a new OAuth app for the organization. Any authenticated org member may create apps; the creator is recorded as the app's owner and is the only user who can subsequently read, update, suspend, activate, regenerate the secret of, or delete it.
+        Register a new OAuth app for the organization. Any authenticated org member may create apps; the creator is recorded as the app's owner and is the only user who can subsequently update it or regenerate its secret. The creator and the org's admins can read, suspend, activate or delete it.
 
         The `clientSecret` is returned in this response **only** — it is stored hashed server-side and cannot be retrieved later. Persist it before exiting the create flow; if it is ever lost, rotate via `POST /oauth-clients/{appId}/regenerate-secret`.
 
@@ -532,13 +537,14 @@ class OAuthApps(BaseSDK):
         :param redirect_uris: Allowed redirect URIs (max 10). Required when an effective grant list includes `authorization_code`
             (including the default when `allowedGrantTypes` is omitted).
             Each URI must parse as a URL (`VALIDATION_ERROR` otherwise), and the service then refuses with
-            `400 OAUTH_INVALID_REDIRECT_URI` any URI that is not `https:` and whose host is not `localhost` or
-            `127.0.0.1` (any scheme is let through on those two hosts), or that carries a fragment.
+            `400 OAUTH_INVALID_REDIRECT_URI` any URI that is not `https:` and whose host is not `localhost`,
+            `127.0.0.1` or `[::1]`, or that carries a fragment (a lone `#` too), a user name or password, a `*`,
+            whitespace, or `https:` without its `//`. On those loopback hosts `http:` and an app's own
+            scheme are accepted, but never `javascript:`, `data:`, `file:`, `vbscript:`, `blob:`, `about:`,
+            `filesystem:`, `ftp:`, `ws:` or `wss:`.
             The one exception is the literal `cursor://anysphere.cursor-mcp/oauth/callback`.
-            Both checks use WHATWG `new URL()`, so the scheme and a `localhost` host match in any case,
-            `https:` may be followed by any number of `/` or `\` (or none), and surrounding whitespace is
-            allowed and trimmed before the URI is stored; the URI is otherwise stored as sent. `https://`
-            with no host does not parse. The pattern approximates these rules.
+            Both checks use WHATWG `new URL()`, so the scheme and a `localhost` host match in any case. The
+            URI is stored as sent. `https://` with no host does not parse. The pattern approximates these rules.
 
         :param allowed_grant_types: Allowed grant types. Defaults to `[\"authorization_code\", \"refresh_token\"]` if omitted (applied by the service, not Zod).
 
@@ -547,7 +553,7 @@ class OAuthApps(BaseSDK):
         :param terms_of_service_url: Terms of service URL. Must parse as a URL (`z.string().url()`); the pattern is the closest JSON Schema can say.
         :param is_confidential: Whether the app can securely store secrets.
             - `true`: Server-side app (secret required for token requests)
-            - `false`: Browser/mobile app (must use PKCE)
+            - `false`: Browser/mobile app (must use PKCE). A public app cannot be created with `client_credentials`, and an update cannot add the grant to one; a public app that already had it before this rule keeps it.
 
         :param access_token_lifetime: Access token lifetime in seconds (300–86400)
         :param refresh_token_lifetime: Refresh token lifetime in seconds (3600–31536000)
@@ -556,7 +562,10 @@ class OAuthApps(BaseSDK):
             token's by its owner. Search, chat, agent chat and every record read by
             id stay inside it, and inside the connecting user's own permissions.
             Omit it for everything the user can see. Sent, it must name at least one id and at
-            most 50 in all, since it is signed into every token the app gets.
+            most 50 in all, since it is signed into every token the app gets. A
+            personal access token's owner can change its limit later with
+            `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+            signed one, is then what the token can reach.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -646,15 +655,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -683,7 +690,7 @@ class OAuthApps(BaseSDK):
 
         Returns the OAuth scopes the signed-in user is permitted to register on new or updated apps, grouped by category. Use this to populate scope-picker UIs and to validate `allowedScopes` client-side before submitting to `createOAuthApp` / `updateOAuthApp`.
 
-        The result is role-aware. Org admins (members of an admin user group) receive every registered scope; everyone else is filtered to exclude admin-only scopes: `org:write`, `org:admin`, `user:invite`, `user:delete`, `usergroup:write`, `team:write`, `config:write`, `crawl:write`, `crawl:delete`.
+        The result is role-aware. Org admins (members of an admin user group) receive every registered scope; everyone else is filtered to exclude admin-only scopes: `org:write`, `org:admin`, `user:invite`, `user:delete`, `usergroup:write`, `team:write`, `crawl:write`, `crawl:delete`. `config:write` is not offered to anyone: organization configuration changes only from an interactive session.
 
         Each key in the `scopes` map matches the `category` field on the `OAuthScopeInfo` entries it contains. A category may appear with an empty array when every scope it contains is restricted for the caller — treat empty buckets as \"no permitted scopes in this group\", not as a missing category.
 
@@ -752,19 +759,14 @@ class OAuthApps(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.OAuthScopesGroupedResponse, http_res)
-        if utils.match_response(http_res, "400", "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["401", "403"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -793,7 +795,7 @@ class OAuthApps(BaseSDK):
 
         Returns the OAuth scopes the signed-in user is permitted to register on new or updated apps, grouped by category. Use this to populate scope-picker UIs and to validate `allowedScopes` client-side before submitting to `createOAuthApp` / `updateOAuthApp`.
 
-        The result is role-aware. Org admins (members of an admin user group) receive every registered scope; everyone else is filtered to exclude admin-only scopes: `org:write`, `org:admin`, `user:invite`, `user:delete`, `usergroup:write`, `team:write`, `config:write`, `crawl:write`, `crawl:delete`.
+        The result is role-aware. Org admins (members of an admin user group) receive every registered scope; everyone else is filtered to exclude admin-only scopes: `org:write`, `org:admin`, `user:invite`, `user:delete`, `usergroup:write`, `team:write`, `crawl:write`, `crawl:delete`. `config:write` is not offered to anyone: organization configuration changes only from an interactive session.
 
         Each key in the `scopes` map matches the `category` field on the `OAuthScopeInfo` entries it contains. A category may appear with an empty array when every scope it contains is restricted for the caller — treat empty buckets as \"no permitted scopes in this group\", not as a missing category.
 
@@ -862,19 +864,14 @@ class OAuthApps(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.OAuthScopesGroupedResponse, http_res)
-        if utils.match_response(http_res, "400", "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["401", "403"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -902,9 +899,9 @@ class OAuthApps(BaseSDK):
     ) -> models.OAuthAppResponse:
         r"""Get OAuth app details
 
-        Returns the full configuration of an OAuth app you registered. The `clientSecret` is never echoed back here; if you need a new one, call `POST /oauth-clients/{appId}/regenerate-secret`.
+        Returns the full configuration of an OAuth app you registered, or for an org admin any app of the organization. The `clientSecret` is never echoed back here; if you need a new one, call `POST /oauth-clients/{appId}/regenerate-secret`.
 
-        Access is creator-scoped: even org admins receive `404` for apps owned by other users. This avoids leaking app metadata across org members and keeps the read surface symmetric with `listOAuthApps`.
+        A member receives `404` for apps owned by other users, which keeps the read surface symmetric with `listOAuthApps`.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -978,15 +975,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1014,9 +1009,9 @@ class OAuthApps(BaseSDK):
     ) -> models.OAuthAppResponse:
         r"""Get OAuth app details
 
-        Returns the full configuration of an OAuth app you registered. The `clientSecret` is never echoed back here; if you need a new one, call `POST /oauth-clients/{appId}/regenerate-secret`.
+        Returns the full configuration of an OAuth app you registered, or for an org admin any app of the organization. The `clientSecret` is never echoed back here; if you need a new one, call `POST /oauth-clients/{appId}/regenerate-secret`.
 
-        Access is creator-scoped: even org admins receive `404` for apps owned by other users. This avoids leaking app metadata across org members and keeps the read surface symmetric with `listOAuthApps`.
+        A member receives `404` for apps owned by other users, which keeps the read surface symmetric with `listOAuthApps`.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -1090,15 +1085,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1156,7 +1149,7 @@ class OAuthApps(BaseSDK):
         `PUT /oauth-clients/{appId}/token-identity`. An application that already allows the grant without a
         service account predates this rule and can still be edited.
 
-        Creator-only: even org admins cannot edit apps owned by other users.
+        Creator-only, for org admins too: an admin can view, suspend, activate or delete another person's app, but changing it could redirect the codes of everyone who consents to it or mint tokens that act as its creator. An admin gets `404`, as a member does.
 
         When modifying `allowedScopes`, the new set must remain a subset of the caller's role-aware scope list (same rule as `GET /oauth-clients/scopes`). The Zod refine on `updateAppSchema` only looks at the body: it refuses `allowedGrantTypes` containing `authorization_code` together with an empty `redirectUris` (`400 VALIDATION_ERROR`), but sending `authorization_code` without `redirectUris` is accepted even when the stored app has no redirect URI.
 
@@ -1171,13 +1164,19 @@ class OAuthApps(BaseSDK):
         :param redirect_uris: Allowed redirect URIs (up to 10). Required when `authorization_code` grant type is enabled.
             Preserved in the database even if `authorization_code` is removed from grant types.
             Each URI must parse as a URL (`VALIDATION_ERROR` otherwise), and the service then refuses with
-            `400 OAUTH_INVALID_REDIRECT_URI` any URI that is not `https:` and whose host is not `localhost` or
-            `127.0.0.1` (any scheme is let through on those two hosts), or that carries a fragment.
+            `400 OAUTH_INVALID_REDIRECT_URI` any URI that is not `https:` and whose host is not `localhost`,
+            `127.0.0.1` or `[::1]`, or that carries a fragment (a lone `#` too), a user name or password, a `*`,
+            whitespace, or `https:` without its `//`. On those loopback hosts `http:` and an app's own
+            scheme are accepted, but never `javascript:`, `data:`, `file:`, `vbscript:`, `blob:`, `about:`,
+            `filesystem:`, `ftp:`, `ws:` or `wss:`.
             The one exception is the literal `cursor://anysphere.cursor-mcp/oauth/callback`.
-            Both checks use WHATWG `new URL()`, so the scheme and a `localhost` host match in any case,
-            `https:` may be followed by any number of `/` or `\` (or none), and surrounding whitespace is
-            allowed and trimmed before the URI is stored; the URI is otherwise stored as sent. `https://`
-            with no host does not parse. The pattern approximates these rules.
+            A URI the app already has stored is kept on update even when these rules would refuse it as new
+            (for example an `http:` URI on a non-loopback host registered earlier), unless its scheme is one
+            that can run script (`javascript:`, `data:`, `file:`, `vbscript:`, `blob:`, `about:`,
+            `filesystem:`) or it does not parse. The authorize endpoint also refuses a `redirect_uri` with such
+            a scheme, or one that does not parse, even when it is stored (`redirect_uri scheme is not allowed`).
+            Both checks use WHATWG `new URL()`, so the scheme and a `localhost` host match in any case. The
+            URI is stored as sent. `https://` with no host does not parse. The pattern approximates these rules.
 
         :param allowed_grant_types:
         :param allowed_scopes:
@@ -1286,15 +1285,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1352,7 +1349,7 @@ class OAuthApps(BaseSDK):
         `PUT /oauth-clients/{appId}/token-identity`. An application that already allows the grant without a
         service account predates this rule and can still be edited.
 
-        Creator-only: even org admins cannot edit apps owned by other users.
+        Creator-only, for org admins too: an admin can view, suspend, activate or delete another person's app, but changing it could redirect the codes of everyone who consents to it or mint tokens that act as its creator. An admin gets `404`, as a member does.
 
         When modifying `allowedScopes`, the new set must remain a subset of the caller's role-aware scope list (same rule as `GET /oauth-clients/scopes`). The Zod refine on `updateAppSchema` only looks at the body: it refuses `allowedGrantTypes` containing `authorization_code` together with an empty `redirectUris` (`400 VALIDATION_ERROR`), but sending `authorization_code` without `redirectUris` is accepted even when the stored app has no redirect URI.
 
@@ -1367,13 +1364,19 @@ class OAuthApps(BaseSDK):
         :param redirect_uris: Allowed redirect URIs (up to 10). Required when `authorization_code` grant type is enabled.
             Preserved in the database even if `authorization_code` is removed from grant types.
             Each URI must parse as a URL (`VALIDATION_ERROR` otherwise), and the service then refuses with
-            `400 OAUTH_INVALID_REDIRECT_URI` any URI that is not `https:` and whose host is not `localhost` or
-            `127.0.0.1` (any scheme is let through on those two hosts), or that carries a fragment.
+            `400 OAUTH_INVALID_REDIRECT_URI` any URI that is not `https:` and whose host is not `localhost`,
+            `127.0.0.1` or `[::1]`, or that carries a fragment (a lone `#` too), a user name or password, a `*`,
+            whitespace, or `https:` without its `//`. On those loopback hosts `http:` and an app's own
+            scheme are accepted, but never `javascript:`, `data:`, `file:`, `vbscript:`, `blob:`, `about:`,
+            `filesystem:`, `ftp:`, `ws:` or `wss:`.
             The one exception is the literal `cursor://anysphere.cursor-mcp/oauth/callback`.
-            Both checks use WHATWG `new URL()`, so the scheme and a `localhost` host match in any case,
-            `https:` may be followed by any number of `/` or `\` (or none), and surrounding whitespace is
-            allowed and trimmed before the URI is stored; the URI is otherwise stored as sent. `https://`
-            with no host does not parse. The pattern approximates these rules.
+            A URI the app already has stored is kept on update even when these rules would refuse it as new
+            (for example an `http:` URI on a non-loopback host registered earlier), unless its scheme is one
+            that can run script (`javascript:`, `data:`, `file:`, `vbscript:`, `blob:`, `about:`,
+            `filesystem:`) or it does not parse. The authorize endpoint also refuses a `redirect_uri` with such
+            a scheme, or one that does not parse, even when it is stored (`redirect_uri scheme is not allowed`).
+            Both checks use WHATWG `new URL()`, so the scheme and a `localhost` host match in any case. The
+            URI is stored as sent. `https://` with no host does not parse. The pattern approximates these rules.
 
         :param allowed_grant_types:
         :param allowed_scopes:
@@ -1482,15 +1485,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1520,7 +1521,7 @@ class OAuthApps(BaseSDK):
 
         Soft-deletes an OAuth app. The app is flagged `isDeleted=true` on the `OAuthApp` document, removed from list/get responses for every caller, and all of its access and refresh tokens are revoked in the same operation. There is no restore endpoint — deletion is final.
 
-        Creator-only: even org admins cannot delete apps owned by other users.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -1594,15 +1595,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1632,7 +1631,7 @@ class OAuthApps(BaseSDK):
 
         Soft-deletes an OAuth app. The app is flagged `isDeleted=true` on the `OAuthApp` document, removed from list/get responses for every caller, and all of its access and refresh tokens are revoked in the same operation. There is no restore endpoint — deletion is final.
 
-        Creator-only: even org admins cannot delete apps owned by other users.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -1706,15 +1705,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1744,9 +1741,11 @@ class OAuthApps(BaseSDK):
 
         Generates a fresh client secret for an OAuth app. The previous secret is invalidated immediately — any client still presenting it will fail token exchange at `POST /oauth2/token` until updated.
 
-        The new secret is returned in this response **only** and cannot be retrieved later. Pair this call with credential propagation to every integration that uses the app. If the rotation was triggered by a suspected leak, also call `POST /oauth-clients/{appId}/revoke-all-tokens` to invalidate already-issued access and refresh tokens instead of waiting for their natural expiry.
+        The new secret is returned in this response **only** and cannot be retrieved later. Pair this call with credential propagation to every integration that uses the app.
 
-        Creator-only: even org admins cannot rotate secrets for other users' apps.
+        Every access and refresh token already issued to the app is revoked in the same call, so tokens obtained with the old secret stop working at once; integrations must obtain new tokens with the new secret. There is no need to call `POST /oauth-clients/{appId}/revoke-all-tokens` as well. If the tokens cannot be revoked, the call fails with `500` and returns no secret. The old secret stays invalid and the app accepts no secret until you regenerate it again, which also retries the revocation.
+
+        Creator-only, for org admins too: an admin can view, suspend, activate or delete another person's app, but changing it could redirect the codes of everyone who consents to it or mint tokens that act as its creator. An admin gets `404`, as a member does.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -1822,15 +1821,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1860,9 +1857,11 @@ class OAuthApps(BaseSDK):
 
         Generates a fresh client secret for an OAuth app. The previous secret is invalidated immediately — any client still presenting it will fail token exchange at `POST /oauth2/token` until updated.
 
-        The new secret is returned in this response **only** and cannot be retrieved later. Pair this call with credential propagation to every integration that uses the app. If the rotation was triggered by a suspected leak, also call `POST /oauth-clients/{appId}/revoke-all-tokens` to invalidate already-issued access and refresh tokens instead of waiting for their natural expiry.
+        The new secret is returned in this response **only** and cannot be retrieved later. Pair this call with credential propagation to every integration that uses the app.
 
-        Creator-only: even org admins cannot rotate secrets for other users' apps.
+        Every access and refresh token already issued to the app is revoked in the same call, so tokens obtained with the old secret stop working at once; integrations must obtain new tokens with the new secret. There is no need to call `POST /oauth-clients/{appId}/revoke-all-tokens` as well. If the tokens cannot be revoked, the call fails with `500` and returns no secret. The old secret stays invalid and the app accepts no secret until you regenerate it again, which also retries the revocation.
+
+        Creator-only, for org admins too: an admin can view, suspend, activate or delete another person's app, but changing it could redirect the codes of everyone who consents to it or mint tokens that act as its creator. An admin gets `404`, as a member does.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -1938,15 +1937,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1978,7 +1975,7 @@ class OAuthApps(BaseSDK):
 
         Use this for temporary suspensions where you intend to reactivate later. For permanent removal, use `DELETE /oauth-clients/{appId}`. Suspending an app that is already suspended returns `400`.
 
-        Creator-only.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -2050,17 +2047,15 @@ class OAuthApps(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.SuspendOAuthAppResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2092,7 +2087,7 @@ class OAuthApps(BaseSDK):
 
         Use this for temporary suspensions where you intend to reactivate later. For permanent removal, use `DELETE /oauth-clients/{appId}`. Suspending an app that is already suspended returns `400`.
 
-        Creator-only.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -2164,17 +2159,15 @@ class OAuthApps(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.SuspendOAuthAppResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2206,7 +2199,7 @@ class OAuthApps(BaseSDK):
 
         Activating an app that is already active returns `400`. A deleted app (the only way an app becomes `revoked`) is hidden from every lookup, so activating it returns `404`, not the service's \"Cannot activate a revoked app\" `400`; the only path back is to register a new app.
 
-        Creator-only.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -2278,17 +2271,15 @@ class OAuthApps(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ActivateOAuthAppResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2320,7 +2311,7 @@ class OAuthApps(BaseSDK):
 
         Activating an app that is already active returns `400`. A deleted app (the only way an app becomes `revoked`) is hidden from every lookup, so activating it returns `404`, not the service's \"Cannot activate a revoked app\" `400`; the only path back is to register a new app.
 
-        Creator-only.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -2392,17 +2383,15 @@ class OAuthApps(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ActivateOAuthAppResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2434,7 +2423,7 @@ class OAuthApps(BaseSDK):
 
         Each entry includes the token type (`access` or `refresh`), the user the token was issued for (omitted for client-credentials access tokens), the granted scopes, the issuance and expiry timestamps, and the revocation flag. Each type is capped at 100 most-recent rows server-side (`listTokensForApp` in `oauth_token.service.ts`); revoked and expired tokens are excluded.
 
-        Creator-only.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -2508,15 +2497,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2548,7 +2535,7 @@ class OAuthApps(BaseSDK):
 
         Each entry includes the token type (`access` or `refresh`), the user the token was issued for (omitted for client-credentials access tokens), the granted scopes, the issuance and expiry timestamps, and the revocation flag. Each type is capped at 100 most-recent rows server-side (`listTokensForApp` in `oauth_token.service.ts`); revoked and expired tokens are excluded.
 
-        Creator-only.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -2622,15 +2609,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2662,7 +2647,7 @@ class OAuthApps(BaseSDK):
 
         The response carries only a confirmation `message`; it does not say how many tokens were revoked. Clients of this app must then obtain new tokens via the standard OAuth flow.
 
-        Creator-only.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -2738,15 +2723,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2778,7 +2761,7 @@ class OAuthApps(BaseSDK):
 
         The response carries only a confirmation `message`; it does not say how many tokens were revoked. Clients of this app must then obtain new tokens via the standard OAuth flow.
 
-        Creator-only.
+        The creator or an org admin.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -2854,15 +2837,13 @@ class OAuthApps(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)

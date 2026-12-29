@@ -11,3 +11,8 @@ value: AgentRegenerateRequestChatMode = "quick"
 ## Values
 
 - `"quick"`
+- `"auto"`
+- `"react"`
+- `"deep"`
+- `"planExecute"`
+- `"verification"`

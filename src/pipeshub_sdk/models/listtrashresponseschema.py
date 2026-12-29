@@ -19,19 +19,49 @@ from typing_extensions import Annotated, NotRequired, TypedDict
 
 class ListTrashResponseSchemaPaginationTypedDict(TypedDict):
     page: int
+    r"""The page asked for; with a cursor, only the client's own count, sent back"""
     limit: int
     total_count: int
+    r"""Items in the list, exact up to 10,000; 10,000 when `totalCapped`"""
     total_pages: int
+    r"""Pages of `limit` items in `totalCount`"""
+    total_capped: bool
+    r"""More than 10,000 items; `totalCount` is then a lower bound. Page further with `nextCursor`."""
+    next_cursor: Nullable[str]
+    r"""Pass as `cursor` to get the page after this one; null on the last page"""
 
 
 class ListTrashResponseSchemaPagination(BaseModel):
     page: int
+    r"""The page asked for; with a cursor, only the client's own count, sent back"""
 
     limit: int
 
     total_count: Annotated[int, pydantic.Field(alias="totalCount")]
+    r"""Items in the list, exact up to 10,000; 10,000 when `totalCapped`"""
 
     total_pages: Annotated[int, pydantic.Field(alias="totalPages")]
+    r"""Pages of `limit` items in `totalCount`"""
+
+    total_capped: Annotated[bool, pydantic.Field(alias="totalCapped")]
+    r"""More than 10,000 items; `totalCount` is then a lower bound. Page further with `nextCursor`."""
+
+    next_cursor: Annotated[Nullable[str], pydantic.Field(alias="nextCursor")]
+    r"""Pass as `cursor` to get the page after this one; null on the last page"""
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                m[k] = val
+
+        return m
 
 
 class RetentionTypedDict(TypedDict):

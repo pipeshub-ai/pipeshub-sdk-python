@@ -18,3 +18,5 @@ This is an open enum. Unrecognized values will not fail type checks.
 - `"reasoning"`
 - `"tool_call"`
 - `"sub_agent"`
+- `"user_input"`
+- `"notice"`

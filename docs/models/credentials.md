@@ -6,7 +6,7 @@ object whose `password`, `otp`, `token`, `code`, `accessToken` and `idToken`,
 when present, are strings; other fields of the object are passed through. An
 object without the field its method needs is refused later as a failed sign-in,
 not as a validation error: `microsoft` without `idToken` answers `400`, and a Google
-token that is not a JWT answers `500`.
+token that is not a JWT answers `401`.
 
 
 

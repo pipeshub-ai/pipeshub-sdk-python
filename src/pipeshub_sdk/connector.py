@@ -49,12 +49,12 @@ class Connector(BaseSDK):
         full content when the search snippet or citation excerpt isn't
         enough to answer the question.
 
-        **Reading part of a long record, or a whole Slack thread:**
+        **Reading part of a long record, or a whole Slack or email thread:**
 
         With no query parameters the record is returned up to 140,000
         characters (a longer one is cut and marked `truncated`), which for a
-        pull request with its diffs or a long document is a large response. Pass any of `maxChars`, `startBlock`, `query`
-        or `mode` for a budgeted read instead: the response stays within
+        pull request with its diffs or a long document is a large response. Pass any of `maxChars`, `startBlock`, `startRecord`,
+        `query`, `mode` or `extract` for a budgeted read instead: the response stays within
         `maxChars` and says how to continue (`nextStartBlock`, or
         `nextStartRecord` for a thread). `query` makes a record too large for
         the budget show its most relevant blocks first, with the skipped
@@ -63,7 +63,9 @@ class Connector(BaseSDK):
         see them. A Slack record in no single thread (several channel
         messages in one record, or a message without replies) returns itself,
         then the replies of each thread its messages started; the first page
-        opens with a bracketed note saying which.
+        opens with a bracketed note saying which. For an email, `mode=thread`
+        returns the emails of its thread that the caller may open, oldest
+        first.
 
         **Permission scoping:**
 
@@ -73,8 +75,11 @@ class Connector(BaseSDK):
         a `403`.
 
         **A connected app with a limit:** the rendered text names nothing
-        outside the limit beside the record. Its `External Parent ID` reads
-        `N/A` for a parent the limit leaves out, and a code file's `Path:`
+        outside the limit beside the record. A parent the limit leaves out
+        is not named: a budgeted read (any of `maxChars`, `startBlock`,
+        `startRecord`, `query`, `mode` or `extract`) leaves its
+        `External Parent ID` line out, and a read with none of them shows it
+        as `N/A`. A code file's `Path:`
         line is left out unless the limit covers the whole app. Linked
         records, related tables, a deal's orgs and products, and live Jira
         parent, epic, sub-task and linked-issue lines appear only for
@@ -89,7 +94,7 @@ class Connector(BaseSDK):
         :param extract: With `query`, in record mode and without `startBlock`: return only the passages that answer `query`, as the model assigned to the `reader` role (else the default model) copies them out, instead of the record's text. The model is told to copy word for word, and `extract.unverifiedLines` counts the lines it did not. The response's `order` is `extract`, and its `extract` object names the model and the tokens it used. When the model cannot be reached, the usual read is returned with `extract.error` set.
         :param start_block: Read in order from this block: the `nextStartBlock` of a previous read, or 0 for the top. Takes precedence over `query`. In thread mode it applies to the record at `startRecord`; later records are read from their start.
         :param query: What you are looking for in the record. When the record does not fit in `maxChars`, the blocks most relevant to it are shown first and the skipped ranges are marked.
-        :param mode: `record` (default) reads this record. `thread` reads every record of the Slack thread this message belongs to, oldest first. A Slack record in no single thread reads as itself, then the threads its messages started (at most 10). A record that is not from Slack answers `422`.
+        :param mode: `record` (default) reads this record. `thread` reads every record of the Slack or email thread this record belongs to, oldest first. A Slack record in no single thread reads as itself, then the threads its messages started (at most 10). A record that is neither from Slack nor an email, and an email in a thread of more than 500, answer `422`.
         :param start_record: Thread mode: start at this record of the thread, the `nextStartRecord` of a previous read. Pass the read's `nextStartBlock` with it.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -222,12 +227,12 @@ class Connector(BaseSDK):
         full content when the search snippet or citation excerpt isn't
         enough to answer the question.
 
-        **Reading part of a long record, or a whole Slack thread:**
+        **Reading part of a long record, or a whole Slack or email thread:**
 
         With no query parameters the record is returned up to 140,000
         characters (a longer one is cut and marked `truncated`), which for a
-        pull request with its diffs or a long document is a large response. Pass any of `maxChars`, `startBlock`, `query`
-        or `mode` for a budgeted read instead: the response stays within
+        pull request with its diffs or a long document is a large response. Pass any of `maxChars`, `startBlock`, `startRecord`,
+        `query`, `mode` or `extract` for a budgeted read instead: the response stays within
         `maxChars` and says how to continue (`nextStartBlock`, or
         `nextStartRecord` for a thread). `query` makes a record too large for
         the budget show its most relevant blocks first, with the skipped
@@ -236,7 +241,9 @@ class Connector(BaseSDK):
         see them. A Slack record in no single thread (several channel
         messages in one record, or a message without replies) returns itself,
         then the replies of each thread its messages started; the first page
-        opens with a bracketed note saying which.
+        opens with a bracketed note saying which. For an email, `mode=thread`
+        returns the emails of its thread that the caller may open, oldest
+        first.
 
         **Permission scoping:**
 
@@ -246,8 +253,11 @@ class Connector(BaseSDK):
         a `403`.
 
         **A connected app with a limit:** the rendered text names nothing
-        outside the limit beside the record. Its `External Parent ID` reads
-        `N/A` for a parent the limit leaves out, and a code file's `Path:`
+        outside the limit beside the record. A parent the limit leaves out
+        is not named: a budgeted read (any of `maxChars`, `startBlock`,
+        `startRecord`, `query`, `mode` or `extract`) leaves its
+        `External Parent ID` line out, and a read with none of them shows it
+        as `N/A`. A code file's `Path:`
         line is left out unless the limit covers the whole app. Linked
         records, related tables, a deal's orgs and products, and live Jira
         parent, epic, sub-task and linked-issue lines appear only for
@@ -262,7 +272,7 @@ class Connector(BaseSDK):
         :param extract: With `query`, in record mode and without `startBlock`: return only the passages that answer `query`, as the model assigned to the `reader` role (else the default model) copies them out, instead of the record's text. The model is told to copy word for word, and `extract.unverifiedLines` counts the lines it did not. The response's `order` is `extract`, and its `extract` object names the model and the tokens it used. When the model cannot be reached, the usual read is returned with `extract.error` set.
         :param start_block: Read in order from this block: the `nextStartBlock` of a previous read, or 0 for the top. Takes precedence over `query`. In thread mode it applies to the record at `startRecord`; later records are read from their start.
         :param query: What you are looking for in the record. When the record does not fit in `maxChars`, the blocks most relevant to it are shown first and the skipped ranges are marked.
-        :param mode: `record` (default) reads this record. `thread` reads every record of the Slack thread this message belongs to, oldest first. A Slack record in no single thread reads as itself, then the threads its messages started (at most 10). A record that is not from Slack answers `422`.
+        :param mode: `record` (default) reads this record. `thread` reads every record of the Slack or email thread this record belongs to, oldest first. A Slack record in no single thread reads as itself, then the threads its messages started (at most 10). A record that is neither from Slack nor an email, and an email in a thread of more than 500, answer `422`.
         :param start_record: Thread mode: start at this record of the thread, the `nextStartRecord` of a previous read. Pass the read's `nextStartBlock` with it.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -363,6 +373,7 @@ class Connector(BaseSDK):
         *,
         node_id: Optional[str] = None,
         page: Optional[int] = 1,
+        cursor: Optional[str] = None,
         limit: Optional[int] = 50,
         depth: Optional[int] = 1,
         node_types: Optional[Iterable[str]] = None,
@@ -415,7 +426,11 @@ class Connector(BaseSDK):
         `GET /connectors/record/{recordId}/content` to read it.
 
         **Paging and depth:** results are paginated; `pagination.has_next`
-        tells you whether to request the next `page`. `depth` above 1 returns
+        tells you whether there is a next page. Request it by passing
+        `pagination.next_cursor` as `cursor`: a cursor resumes after the last
+        row of the page it came with, while `page` numbers stop at 50.
+        `pagination.total` is a lower bound when `pagination.total_capped` is
+        `true`. `depth` above 1 returns
         all descendants down to that level as one flat list, each row carrying
         its own `level`, instead of only direct children.
 
@@ -471,7 +486,8 @@ class Connector(BaseSDK):
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param node_id: The node to open. Take it from an `id` in a previous navigate or lookup response. Omit it entirely for the flat listing of everything reachable — the usual starting point. A URL or an issue key such as `PA-1787` also works: it is resolved to its record automatically. The value is trimmed before it is checked, so a blank one is refused like an empty one.
-        :param page: Page number, 1-indexed.
+        :param page: Page number, 1-indexed. Pages past 50 are refused with `400`; use `cursor` to go further. Ignored when `cursor` is sent.
+        :param cursor: `pagination.next_cursor` from the previous page, copied exactly, sent with the same `nodeId` and `depth`. It chooses the page, and the filters and order are the ones the first page was listed with: `page` and the date and type filters of this request are ignored. A cursor that does not verify, was issued to another user, for another node or for other sources is refused with `400`.
         :param limit: Children per page. The minimum is 50 — smaller values are rejected rather than silently raised.
         :param depth: Levels of descendants to return in one call. Above 1, `rows` is a flat list of all descendants down to that level rather than only direct children, and each row carries its own `level`.
         :param node_types: Restrict children to these node types. Repeat the parameter for multiple types: `?nodeTypes=record&nodeTypes=folder`. A single value is read as a list of one. The types that filter are `app`, `recordGroup`, `record` and `folder`; any other value is accepted and ignored, so it does not narrow the listing.
@@ -497,6 +513,7 @@ class Connector(BaseSDK):
         request = models.NavigateKnowledgeGraphRequest(
             node_id=node_id,
             page=page,
+            cursor=cursor,
             limit=limit,
             depth=depth,
             node_types=utils.unmarshal(node_types, Optional[List[str]]),
@@ -580,6 +597,7 @@ class Connector(BaseSDK):
         *,
         node_id: Optional[str] = None,
         page: Optional[int] = 1,
+        cursor: Optional[str] = None,
         limit: Optional[int] = 50,
         depth: Optional[int] = 1,
         node_types: Optional[Iterable[str]] = None,
@@ -632,7 +650,11 @@ class Connector(BaseSDK):
         `GET /connectors/record/{recordId}/content` to read it.
 
         **Paging and depth:** results are paginated; `pagination.has_next`
-        tells you whether to request the next `page`. `depth` above 1 returns
+        tells you whether there is a next page. Request it by passing
+        `pagination.next_cursor` as `cursor`: a cursor resumes after the last
+        row of the page it came with, while `page` numbers stop at 50.
+        `pagination.total` is a lower bound when `pagination.total_capped` is
+        `true`. `depth` above 1 returns
         all descendants down to that level as one flat list, each row carrying
         its own `level`, instead of only direct children.
 
@@ -688,7 +710,8 @@ class Connector(BaseSDK):
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param node_id: The node to open. Take it from an `id` in a previous navigate or lookup response. Omit it entirely for the flat listing of everything reachable — the usual starting point. A URL or an issue key such as `PA-1787` also works: it is resolved to its record automatically. The value is trimmed before it is checked, so a blank one is refused like an empty one.
-        :param page: Page number, 1-indexed.
+        :param page: Page number, 1-indexed. Pages past 50 are refused with `400`; use `cursor` to go further. Ignored when `cursor` is sent.
+        :param cursor: `pagination.next_cursor` from the previous page, copied exactly, sent with the same `nodeId` and `depth`. It chooses the page, and the filters and order are the ones the first page was listed with: `page` and the date and type filters of this request are ignored. A cursor that does not verify, was issued to another user, for another node or for other sources is refused with `400`.
         :param limit: Children per page. The minimum is 50 — smaller values are rejected rather than silently raised.
         :param depth: Levels of descendants to return in one call. Above 1, `rows` is a flat list of all descendants down to that level rather than only direct children, and each row carries its own `level`.
         :param node_types: Restrict children to these node types. Repeat the parameter for multiple types: `?nodeTypes=record&nodeTypes=folder`. A single value is read as a list of one. The types that filter are `app`, `recordGroup`, `record` and `folder`; any other value is accepted and ignored, so it does not narrow the listing.
@@ -714,6 +737,7 @@ class Connector(BaseSDK):
         request = models.NavigateKnowledgeGraphRequest(
             node_id=node_id,
             page=page,
+            cursor=cursor,
             limit=limit,
             depth=depth,
             node_types=utils.unmarshal(node_types, Optional[List[str]]),

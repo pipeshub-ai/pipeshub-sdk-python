@@ -24,10 +24,6 @@ class DeleteRecordResponseSchemaTypedDict(TypedDict):
     success: Literal[True]
     connector: NotRequired[Nullable[str]]
     timestamp: NotRequired[Nullable[int]]
-    soft_deleted: NotRequired[bool]
-    r"""True when the record went to the trash instead of being removed"""
-    batch_id: NotRequired[Nullable[str]]
-    r"""The delete batch; restoring any record in it restores all of it"""
     vector_cleanup_pending: NotRequired[bool]
     r"""The record is deleted, but removing its embeddings is still owed"""
     vector_cleanup_failed_record_ids: NotRequired[List[str]]
@@ -50,12 +46,6 @@ class DeleteRecordResponseSchema(BaseModel):
 
     timestamp: OptionalNullable[int] = UNSET
 
-    soft_deleted: Annotated[Optional[bool], pydantic.Field(alias="softDeleted")] = None
-    r"""True when the record went to the trash instead of being removed"""
-
-    batch_id: Annotated[OptionalNullable[str], pydantic.Field(alias="batchId")] = UNSET
-    r"""The delete batch; restoring any record in it restores all of it"""
-
     vector_cleanup_pending: Annotated[
         Optional[bool], pydantic.Field(alias="vectorCleanupPending")
     ] = None
@@ -75,14 +65,12 @@ class DeleteRecordResponseSchema(BaseModel):
             [
                 "connector",
                 "timestamp",
-                "softDeleted",
-                "batchId",
                 "vectorCleanupPending",
                 "vectorCleanupFailedRecordIds",
                 "vectorCleanupFailedVirtualRecordIds",
             ]
         )
-        nullable_fields = set(["connector", "timestamp", "batchId"])
+        nullable_fields = set(["connector", "timestamp"])
         serialized = handler(self)
         m = {}
 

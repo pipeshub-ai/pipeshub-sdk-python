@@ -45,6 +45,7 @@ This is an open enum. Unrecognized values will not fail type checks.
 - `"JIRA DATA CENTER"`
 - `"JIRA DATA CENTER PERSONAL"`
 - `"BOX"`
+- `"BOX PERSONAL"`
 - `"NEXTCLOUD"`
 - `"DROPBOX"`
 - `"DROPBOX PERSONAL"`
@@ -57,6 +58,7 @@ This is an open enum. Unrecognized values will not fail type checks.
 - `"SALESFORCE"`
 - `"S3"`
 - `"MINIO"`
+- `"CLOUDFLARE R2"`
 - `"GCS"`
 - `"AZURE BLOB"`
 - `"AZURE FILES"`

@@ -1,5 +1,7 @@
 # ConversationMessageStreamRequestChatMode
 
+Execution mode. Omitted, the turn runs in `agent` mode.
+
 ## Example Usage
 
 ```python

@@ -12,7 +12,7 @@ class WebSearchProviderItemTypedDict(TypedDict):
     r"""Web search provider configuration item returned by getWebSearchProviders"""
 
     provider: WebSearchProviderType
-    r"""Supported web search provider. crawl4ai only reads pages (it backs up the built-in page reader) and cannot be the default; firecrawl both searches and reads pages. searxng, firecrawl and crawl4ai take a baseUrl; firecrawl defaults to its cloud API."""
+    r"""Supported web search provider. crawl4ai only reads pages (it backs up the built-in page reader) and cannot be the default; firecrawl both searches and reads pages. searxng, firecrawl and crawl4ai take a baseUrl; firecrawl defaults to its cloud API. keenable works without an apiKey (keyless public endpoint) and uses the keyed endpoint when one is set."""
     provider_key: str
     r"""Unique key for the provider configuration"""
     configuration: Dict[str, Any]
@@ -28,7 +28,7 @@ class WebSearchProviderItem(BaseModel):
     r"""Web search provider configuration item returned by getWebSearchProviders"""
 
     provider: WebSearchProviderType
-    r"""Supported web search provider. crawl4ai only reads pages (it backs up the built-in page reader) and cannot be the default; firecrawl both searches and reads pages. searxng, firecrawl and crawl4ai take a baseUrl; firecrawl defaults to its cloud API."""
+    r"""Supported web search provider. crawl4ai only reads pages (it backs up the built-in page reader) and cannot be the default; firecrawl both searches and reads pages. searxng, firecrawl and crawl4ai take a baseUrl; firecrawl defaults to its cloud API. keenable works without an apiKey (keyless public endpoint) and uses the keyed endpoint when one is set."""
 
     provider_key: Annotated[str, pydantic.Field(alias="providerKey")]
     r"""Unique key for the provider configuration"""

@@ -2,27 +2,72 @@
 
 from __future__ import annotations
 from .agentfilters import AgentFilters, AgentFiltersTypedDict
-from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
+from pipeshub_sdk.types import (
+    BaseModel,
+    Nullable,
+    OptionalNullable,
+    UNSET,
+    UNSET_SENTINEL,
+    UnrecognizedStr,
+)
 import pydantic
 from pydantic import model_serializer
-from typing import List, Optional
+from typing import List, Literal, Optional, Union
 from typing_extensions import Annotated, NotRequired, TypedDict
+
+
+KnowledgeAccessLimit = Union[
+    Literal[
+        "CREATOR",
+        "ORG",
+    ],
+    UnrecognizedStr,
+]
+r"""The connector's access limit. When it refuses a viewer who is not an
+admin, `name` and `displayName` are the connector id and the saved
+node titles in `filters` and `filtersParsed` are left out.
+
+"""
 
 
 class KnowledgeNodeTypedDict(TypedDict):
     id: str
-    name: str
     node_type: str
     r"""`recordGroup`, `folder` or `record`."""
+    name: NotRequired[str]
+    r"""Left out on GET when the source's access limit refuses a viewer who
+    is not an admin. On update, the stored title is kept for such an editor.
+
+    """
 
 
 class KnowledgeNode(BaseModel):
     id: str
 
-    name: str
-
     node_type: Annotated[str, pydantic.Field(alias="nodeType")]
     r"""`recordGroup`, `folder` or `record`."""
+
+    name: Optional[str] = None
+    r"""Left out on GET when the source's access limit refuses a viewer who
+    is not an admin. On update, the stored title is kept for such an editor.
+
+    """
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["name"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
 
 
 class FiltersParsedTypedDict(TypedDict):
@@ -86,6 +131,12 @@ class KnowledgeTypedDict(TypedDict):
     name: NotRequired[str]
     type: NotRequired[str]
     display_name: NotRequired[str]
+    access_limit: NotRequired[Nullable[KnowledgeAccessLimit]]
+    r"""The connector's access limit. When it refuses a viewer who is not an
+    admin, `name` and `displayName` are the connector id and the saved
+    node titles in `filters` and `filtersParsed` are left out.
+
+    """
     filters: NotRequired[AgentFiltersTypedDict]
     r"""Knowledge scope filter as stored on the graph edge. The Node `getAgent`
     handler proxies this field unchanged from the AI service (only `agent.id`
@@ -118,6 +169,15 @@ class Knowledge(BaseModel):
 
     display_name: Annotated[Optional[str], pydantic.Field(alias="displayName")] = None
 
+    access_limit: Annotated[
+        OptionalNullable[KnowledgeAccessLimit], pydantic.Field(alias="accessLimit")
+    ] = UNSET
+    r"""The connector's access limit. When it refuses a viewer who is not an
+    admin, `name` and `displayName` are the connector id and the saved
+    node titles in `filters` and `filtersParsed` are left out.
+
+    """
+
     filters: Optional[AgentFilters] = None
     r"""Knowledge scope filter as stored on the graph edge. The Node `getAgent`
     handler proxies this field unchanged from the AI service (only `agent.id`
@@ -145,19 +205,29 @@ class Knowledge(BaseModel):
                 "name",
                 "type",
                 "displayName",
+                "accessLimit",
                 "filters",
                 "filtersParsed",
             ]
         )
+        nullable_fields = set(["accessLimit"])
         serialized = handler(self)
         m = {}
 
         for n, f in type(self).model_fields.items():
             k = f.alias or n
             val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
 
             if val != UNSET_SENTINEL:
-                if val is not None or k not in optional_fields:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
                     m[k] = val
 
         return m

@@ -38,6 +38,11 @@ class ChatAttachmentRefTypedDict(TypedDict):
     r"""File extension (e.g. `pdf`)."""
     virtual_record_id: NotRequired[str]
     r"""Optional synthetic record id used by the graph layer."""
+    removed: NotRequired[bool]
+    r"""Set by the server when the upload was erased with another conversation
+    that carried it; the attachment can no longer be opened. Never sent by clients.
+
+    """
     source: NotRequired[ChatAttachmentRefSource]
     r"""How the attachment was produced: a file upload, or text pasted into the
     composer and sent as a file. Stored on the saved message as sent.
@@ -46,6 +51,92 @@ class ChatAttachmentRefTypedDict(TypedDict):
 
 
 class ChatAttachmentRef(BaseModel):
+    r"""Reference to an attachment produced by `POST /conversations/attachments/upload`
+    (or the equivalent agent route). Include in create/stream/message bodies
+    so the turn is sent with uploaded files.
+
+    """
+
+    record_id: Annotated[str, pydantic.Field(alias="recordId")]
+    r"""Attachment record id returned from the upload endpoint."""
+
+    record_name: Annotated[Optional[str], pydantic.Field(alias="recordName")] = None
+    r"""Original display name of the file when known."""
+
+    mime_type: Annotated[Optional[str], pydantic.Field(alias="mimeType")] = None
+    r"""MIME type of the uploaded file."""
+
+    extension: Optional[str] = None
+    r"""File extension (e.g. `pdf`)."""
+
+    virtual_record_id: Annotated[
+        Optional[str], pydantic.Field(alias="virtualRecordId")
+    ] = None
+    r"""Optional synthetic record id used by the graph layer."""
+
+    removed: Optional[bool] = None
+    r"""Set by the server when the upload was erased with another conversation
+    that carried it; the attachment can no longer be opened. Never sent by clients.
+
+    """
+
+    source: Optional[ChatAttachmentRefSource] = None
+    r"""How the attachment was produced: a file upload, or text pasted into the
+    composer and sent as a file. Stored on the saved message as sent.
+
+    """
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(
+            [
+                "recordName",
+                "mimeType",
+                "extension",
+                "virtualRecordId",
+                "removed",
+                "source",
+            ]
+        )
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
+
+
+class ChatAttachmentRefInputTypedDict(TypedDict):
+    r"""Reference to an attachment produced by `POST /conversations/attachments/upload`
+    (or the equivalent agent route). Include in create/stream/message bodies
+    so the turn is sent with uploaded files.
+
+    """
+
+    record_id: str
+    r"""Attachment record id returned from the upload endpoint."""
+    record_name: NotRequired[str]
+    r"""Original display name of the file when known."""
+    mime_type: NotRequired[str]
+    r"""MIME type of the uploaded file."""
+    extension: NotRequired[str]
+    r"""File extension (e.g. `pdf`)."""
+    virtual_record_id: NotRequired[str]
+    r"""Optional synthetic record id used by the graph layer."""
+    source: NotRequired[ChatAttachmentRefSource]
+    r"""How the attachment was produced: a file upload, or text pasted into the
+    composer and sent as a file. Stored on the saved message as sent.
+
+    """
+
+
+class ChatAttachmentRefInput(BaseModel):
     r"""Reference to an attachment produced by `POST /conversations/attachments/upload`
     (or the equivalent agent route). Include in create/stream/message bodies
     so the turn is sent with uploaded files.
@@ -96,5 +187,9 @@ class ChatAttachmentRef(BaseModel):
 
 try:
     ChatAttachmentRef.model_rebuild()
+except NameError:
+    pass
+try:
+    ChatAttachmentRefInput.model_rebuild()
 except NameError:
     pass

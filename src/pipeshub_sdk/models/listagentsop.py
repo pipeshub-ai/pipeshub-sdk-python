@@ -23,9 +23,8 @@ class ListAgentsRequestTypedDict(TypedDict):
     search: NotRequired[str]
     r"""Case-insensitive search across agent name, description, and tags.
     Leading/trailing whitespace is trimmed; a blank value is refused with
-    `VALIDATION_ERROR`, and so is a printf-style format specifier (`%s`,
-    `%x`, ...). Markup (HTML tags, `javascript:`, event handlers) is
-    refused with `HTTP_BAD_REQUEST` by the sanitizer every route runs.
+    `VALIDATION_ERROR`. Any other text is taken as it is, `<b>` or `50 %x`
+    included.
 
     """
     sort_by: NotRequired[str]
@@ -57,9 +56,8 @@ class ListAgentsRequest(BaseModel):
     ] = None
     r"""Case-insensitive search across agent name, description, and tags.
     Leading/trailing whitespace is trimmed; a blank value is refused with
-    `VALIDATION_ERROR`, and so is a printf-style format specifier (`%s`,
-    `%x`, ...). Markup (HTML tags, `javascript:`, event handlers) is
-    refused with `HTTP_BAD_REQUEST` by the sanitizer every route runs.
+    `VALIDATION_ERROR`. Any other text is taken as it is, `<b>` or `50 %x`
+    included.
 
     """
 

@@ -22,6 +22,7 @@ This is an open enum. Unrecognized values will not fail type checks.
 - `"BEARER_TOKEN"`
 - `"BASIC_AUTH"`
 - `"ACCESS_KEY"`
+- `"KEY_PAIR"`
 - `"IAM_ROLE"`
 - `"ACCOUNT_KEY"`
 - `"CONNECTION_STRING"`

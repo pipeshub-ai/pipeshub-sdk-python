@@ -1,6 +1,6 @@
 [project]
 name = "pipeshub-sdk"
-version = "2.0.1"
+version = "3.0.0"
 description = "Official Python SDK for the PipesHub API. Search and chat over your company's knowledge."
 authors = [{ name = "Pipeshub" },]
 readme = "README-PYPI.md"

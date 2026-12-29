@@ -267,7 +267,7 @@ class UpdateOAuthConfigResponseTypedDict(TypedDict):
 
     success: bool
     oauth_config: OAuthConfigTypedDict
-    r"""A saved OAuth app for a connector type. Admins also get `config` (secrets masked when HIDE_SECRET_CONFIG is on) and, in lists, the provider endpoints."""
+    r"""A saved OAuth app for a connector type. Admins also get `config` (secrets masked unless the server sets HIDE_SECRET_CONFIG=false) and, in lists, the provider endpoints, for the organization's apps only."""
     message: str
 
 
@@ -277,7 +277,7 @@ class UpdateOAuthConfigResponse(BaseModel):
     success: bool
 
     oauth_config: Annotated[OAuthConfig, pydantic.Field(alias="oauthConfig")]
-    r"""A saved OAuth app for a connector type. Admins also get `config` (secrets masked when HIDE_SECRET_CONFIG is on) and, in lists, the provider endpoints."""
+    r"""A saved OAuth app for a connector type. Admins also get `config` (secrets masked unless the server sets HIDE_SECRET_CONFIG=false) and, in lists, the provider endpoints, for the organization's apps only."""
 
     message: str
 

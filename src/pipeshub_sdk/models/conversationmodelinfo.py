@@ -36,6 +36,8 @@ class ConversationModelInfoTypedDict(TypedDict):
     r"""Chat mode used for this turn (e.g. `quick`, `internal_search`)"""
     reasoning_effort: NotRequired[ConversationModelInfoReasoningEffort]
     r"""Reasoning effort requested for the turn, when one was set."""
+    model_note: NotRequired[str]
+    r"""On an answer, a short note the AI service added about the model that answered."""
 
 
 class ConversationModelInfo(BaseModel):
@@ -66,6 +68,9 @@ class ConversationModelInfo(BaseModel):
     ] = None
     r"""Reasoning effort requested for the turn, when one was set."""
 
+    model_note: Annotated[Optional[str], pydantic.Field(alias="modelNote")] = None
+    r"""On an answer, a short note the AI service added about the model that answered."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -76,6 +81,7 @@ class ConversationModelInfo(BaseModel):
                 "modelFriendlyName",
                 "chatMode",
                 "reasoningEffort",
+                "modelNote",
             ]
         )
         serialized = handler(self)

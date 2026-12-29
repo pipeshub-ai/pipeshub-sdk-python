@@ -15,18 +15,17 @@ ConnectorInstanceListScope = Literal[
     "team",
     "personal",
 ]
-r"""Scope determines visibility and access control for connectors:<br>
-<ul>
-<li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-<li><code>personal</code> - Private to the creating user only</li>
-</ul>
+r"""Scope determines visibility and access control for connectors:
+
+- `team` - Available to all users in the organization (admin-only creation)
+- `personal` - Private to the creating user only
 
 """
 
 
 class ListConnectorInstancesRequestTypedDict(TypedDict):
     scope: NotRequired[ConnectorInstanceListScope]
-    r"""Filter by scope. Defaults to <code>team</code> when omitted.
+    r"""Filter by scope. Defaults to `team` when omitted.
 
     """
     page: NotRequired[int]
@@ -35,26 +34,26 @@ class ListConnectorInstancesRequestTypedDict(TypedDict):
     r"""Items per page"""
     search: NotRequired[str]
     r"""Full-text search across instance name, type, and app group. The term
-    is not echoed back in <code>pagination</code>.
+    is not echoed back in `pagination`.
 
     """
     is_authenticated: NotRequired[bool]
     r"""Filter by authentication status.
-    <code>true</code> returns only authenticated instances;
-    <code>false</code> returns only unauthenticated ones.
+    `true` returns only authenticated instances;
+    `false` returns only unauthenticated ones.
     Omit to return all.
 
     """
     is_active: NotRequired[bool]
     r"""Filter by active status.
-    <code>true</code> returns only active instances;
-    <code>false</code> returns only inactive ones.
+    `true` returns only active instances;
+    `false` returns only inactive ones.
     Omit to return all.
 
     """
     connector_type: NotRequired[str]
-    r"""Filter by exact connector type string (e.g. <code>Confluence</code>,
-    <code>GoogleDrive</code>). Case-sensitive. An empty or blank value
+    r"""Filter by exact connector type string (e.g. `Confluence`,
+    `GoogleDrive`). Case-sensitive. An empty or blank value
     is refused with `400` (the value is trimmed before it is checked).
 
     """
@@ -65,7 +64,7 @@ class ListConnectorInstancesRequest(BaseModel):
         Optional[ConnectorInstanceListScope],
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = "team"
-    r"""Filter by scope. Defaults to <code>team</code> when omitted.
+    r"""Filter by scope. Defaults to `team` when omitted.
 
     """
 
@@ -86,7 +85,7 @@ class ListConnectorInstancesRequest(BaseModel):
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
     r"""Full-text search across instance name, type, and app group. The term
-    is not echoed back in <code>pagination</code>.
+    is not echoed back in `pagination`.
 
     """
 
@@ -96,8 +95,8 @@ class ListConnectorInstancesRequest(BaseModel):
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
     r"""Filter by authentication status.
-    <code>true</code> returns only authenticated instances;
-    <code>false</code> returns only unauthenticated ones.
+    `true` returns only authenticated instances;
+    `false` returns only unauthenticated ones.
     Omit to return all.
 
     """
@@ -108,8 +107,8 @@ class ListConnectorInstancesRequest(BaseModel):
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
     r"""Filter by active status.
-    <code>true</code> returns only active instances;
-    <code>false</code> returns only inactive ones.
+    `true` returns only active instances;
+    `false` returns only inactive ones.
     Omit to return all.
 
     """
@@ -119,8 +118,8 @@ class ListConnectorInstancesRequest(BaseModel):
         pydantic.Field(alias="connectorType"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Filter by exact connector type string (e.g. <code>Confluence</code>,
-    <code>GoogleDrive</code>). Case-sensitive. An empty or blank value
+    r"""Filter by exact connector type string (e.g. `Confluence`,
+    `GoogleDrive`). Case-sensitive. An empty or blank value
     is refused with `400` (the value is trimmed before it is checked).
 
     """

@@ -18,7 +18,7 @@ from pipeshub_sdk.utils import validate_const
 import pydantic
 from pydantic import model_serializer
 from pydantic.functional_validators import AfterValidator
-from typing import Dict, List, Literal
+from typing import Dict, List, Literal, Optional
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
@@ -139,12 +139,46 @@ class KnowledgeHubNodesResponsePaginationTypedDict(TypedDict):
     r"""Items in the whole result. For a search by a connected app
     limited to spaces, folders or files, the matches found so far: it can
     grow from page to page and is final once `hasNext` is false.
+    Otherwise exact unless `totalCapped` is `true`. Counted on the first page
+    and carried by the cursor, so it reflects access when it was counted: a
+    later page carries that count even if the caller has since lost access to
+    an item in it (the page's rows are always checked). The next page
+    requested once the carried count is more than five minutes old counts
+    again; nothing recounts between requests.
 
     """
     total_pages: Nullable[int]
-    r"""Number of pages. `null` when the request pages by `cursor`."""
+    r"""`ceil(totalItems / limit)` (0 when `totalItems` is 0). `null` when the request
+    pages by `cursor`.
+
+    """
     has_next: bool
     has_prev: bool
+    total_capped: NotRequired[bool]
+    r"""`true` when `totalItems` may not be exact. Only the PostgreSQL graph store
+    sets it. Usually `totalItems` is then lower than the real number: the part
+    of the count checked item by item stops at 10,000, or covers only part of a
+    very large or slow-to-check connector, folder or group. In the sidebar
+    (`onlyContainers`) it can rarely include an item that a finished check would
+    leave out. Page with `hasNext` and `nextCursor`; don't use `totalItems` or
+    `totalPages` to detect the end. Items counted another way, and totals across
+    connectors, are added on top, so a capped total can exceed 10,000. The counts
+    by type add up to `totalItems`. When `exactTotalAvailable` is `true`, the
+    exact number can be asked for. Absent on older servers, which count exactly:
+    treat a missing value as `false`.
+
+    """
+    exact_total_available: NotRequired[bool]
+    r"""`true` when `totalItems` is a quick count that may not be exact and every
+    item can be counted on request: send the listing's first request again (its
+    own filters, without `cursor` and `page`), with `include=exactTotal` and
+    `limit=1`. That can take a few seconds, so show the
+    page first. Its answer can still have `totalCapped` set, for example while
+    a source is syncing. `false` while Exact Totals in All Records is off in Labs
+    (`ENABLE_KH_EXACT_TOTALS`, the default). Absent on older servers: treat a
+    missing value as `false`.
+
+    """
     next_cursor: NotRequired[Nullable[str]]
     r"""Cursor for the next page; null on the last page."""
     prev_cursor: NotRequired[Nullable[str]]
@@ -168,15 +202,53 @@ class KnowledgeHubNodesResponsePagination(BaseModel):
     r"""Items in the whole result. For a search by a connected app
     limited to spaces, folders or files, the matches found so far: it can
     grow from page to page and is final once `hasNext` is false.
+    Otherwise exact unless `totalCapped` is `true`. Counted on the first page
+    and carried by the cursor, so it reflects access when it was counted: a
+    later page carries that count even if the caller has since lost access to
+    an item in it (the page's rows are always checked). The next page
+    requested once the carried count is more than five minutes old counts
+    again; nothing recounts between requests.
 
     """
 
     total_pages: Annotated[Nullable[int], pydantic.Field(alias="totalPages")]
-    r"""Number of pages. `null` when the request pages by `cursor`."""
+    r"""`ceil(totalItems / limit)` (0 when `totalItems` is 0). `null` when the request
+    pages by `cursor`.
+
+    """
 
     has_next: Annotated[bool, pydantic.Field(alias="hasNext")]
 
     has_prev: Annotated[bool, pydantic.Field(alias="hasPrev")]
+
+    total_capped: Annotated[Optional[bool], pydantic.Field(alias="totalCapped")] = None
+    r"""`true` when `totalItems` may not be exact. Only the PostgreSQL graph store
+    sets it. Usually `totalItems` is then lower than the real number: the part
+    of the count checked item by item stops at 10,000, or covers only part of a
+    very large or slow-to-check connector, folder or group. In the sidebar
+    (`onlyContainers`) it can rarely include an item that a finished check would
+    leave out. Page with `hasNext` and `nextCursor`; don't use `totalItems` or
+    `totalPages` to detect the end. Items counted another way, and totals across
+    connectors, are added on top, so a capped total can exceed 10,000. The counts
+    by type add up to `totalItems`. When `exactTotalAvailable` is `true`, the
+    exact number can be asked for. Absent on older servers, which count exactly:
+    treat a missing value as `false`.
+
+    """
+
+    exact_total_available: Annotated[
+        Optional[bool], pydantic.Field(alias="exactTotalAvailable")
+    ] = None
+    r"""`true` when `totalItems` is a quick count that may not be exact and every
+    item can be counted on request: send the listing's first request again (its
+    own filters, without `cursor` and `page`), with `include=exactTotal` and
+    `limit=1`. That can take a few seconds, so show the
+    page first. Its answer can still have `totalCapped` set, for example while
+    a source is syncing. `false` while Exact Totals in All Records is off in Labs
+    (`ENABLE_KH_EXACT_TOTALS`, the default). Absent on older servers: treat a
+    missing value as `false`.
+
+    """
 
     next_cursor: Annotated[
         OptionalNullable[str], pydantic.Field(alias="nextCursor")
@@ -206,7 +278,15 @@ class KnowledgeHubNodesResponsePagination(BaseModel):
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
-            ["nextCursor", "prevCursor", "startIndex", "endIndex", "currentPageItems"]
+            [
+                "totalCapped",
+                "exactTotalAvailable",
+                "nextCursor",
+                "prevCursor",
+                "startIndex",
+                "endIndex",
+                "currentPageItems",
+            ]
         )
         nullable_fields = set(
             [
@@ -389,6 +469,10 @@ class KnowledgeHubNodesResponseAppliedTypedDict(TypedDict):
     r"""Effective sort field after server normalisation."""
     sort_order: str
     r"""Effective sort order after server normalisation."""
+    author_ids: NotRequired[Nullable[List[str]]]
+    r"""The author ids the listing used (the cursor's, when one was sent), as sent, whether or not an id names anyone. Absent or `null` when none."""
+    modifier_ids: NotRequired[Nullable[List[str]]]
+    r"""The last modified by ids the listing used (the cursor's, when one was sent), as sent, whether or not an id names anyone. Absent or `null` when none."""
 
 
 class KnowledgeHubNodesResponseApplied(BaseModel):
@@ -420,17 +504,52 @@ class KnowledgeHubNodesResponseApplied(BaseModel):
     sort_order: Annotated[str, pydantic.Field(alias="sortOrder")]
     r"""Effective sort order after server normalisation."""
 
+    author_ids: Annotated[
+        OptionalNullable[List[str]], pydantic.Field(alias="authorIds")
+    ] = UNSET
+    r"""The author ids the listing used (the cursor's, when one was sent), as sent, whether or not an id names anyone. Absent or `null` when none."""
+
+    modifier_ids: Annotated[
+        OptionalNullable[List[str]], pydantic.Field(alias="modifierIds")
+    ] = UNSET
+    r"""The last modified by ids the listing used (the cursor's, when one was sent), as sent, whether or not an id names anyone. Absent or `null` when none."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
+        optional_fields = set(["authorIds", "modifierIds"])
+        nullable_fields = set(
+            [
+                "q",
+                "nodeTypes",
+                "recordTypes",
+                "origins",
+                "connectorIds",
+                "authorIds",
+                "modifierIds",
+                "indexingStatus",
+                "createdAt",
+                "updatedAt",
+                "size",
+            ]
+        )
         serialized = handler(self)
         m = {}
 
         for n, f in type(self).model_fields.items():
             k = f.alias or n
             val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
 
             if val != UNSET_SENTINEL:
-                m[k] = val
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
+                    m[k] = val
 
         return m
 
@@ -566,18 +685,41 @@ class Item(BaseModel):
 
 
 class CountsTypedDict(TypedDict):
-    r"""Present when `include=counts`; otherwise `null`."""
+    r"""Present when `include=counts`; otherwise `null`. Counted and carried with `pagination.totalItems`, also through pages that do not ask for them. A later page that asks for counts with a cursor that carries no per-type counts counts the whole result again, `totalItems` too."""
 
     items: List[ItemTypedDict]
     total: int
+    r"""Total number of nodes; may not be exact when `capped` is `true`."""
+    capped: NotRequired[bool]
+    r"""`true` when `total` and the counts may not be exact, as for `pagination.totalCapped`. Treat a missing value as `false`."""
 
 
 class Counts(BaseModel):
-    r"""Present when `include=counts`; otherwise `null`."""
+    r"""Present when `include=counts`; otherwise `null`. Counted and carried with `pagination.totalItems`, also through pages that do not ask for them. A later page that asks for counts with a cursor that carries no per-type counts counts the whole result again, `totalItems` too."""
 
     items: List[Item]
 
     total: int
+    r"""Total number of nodes; may not be exact when `capped` is `true`."""
+
+    capped: Optional[bool] = None
+    r"""`true` when `total` and the counts may not be exact, as for `pagination.totalCapped`. Treat a missing value as `false`."""
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["capped"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
 
 
 class PermissionsTypedDict(TypedDict):
@@ -683,9 +825,17 @@ class KnowledgeHubNodesResponseTypedDict(TypedDict):
     breadcrumbs: Nullable[List[BreadcrumbTypedDict]]
     r"""Present when `include=breadcrumbs`; otherwise `null`."""
     counts: Nullable[CountsTypedDict]
-    r"""Present when `include=counts`; otherwise `null`."""
+    r"""Present when `include=counts`; otherwise `null`. Counted and carried with `pagination.totalItems`, also through pages that do not ask for them. A later page that asks for counts with a cursor that carries no per-type counts counts the whole result again, `totalItems` too."""
     permissions: Nullable[PermissionsTypedDict]
     r"""Present when `include=permissions`; otherwise `null`."""
+    not_ready: NotRequired[List[str]]
+    r"""Ids of the sources left out of this listing because their copy is not made yet (just connected, or right after an upgrade); the others are listed. Ask again in a moment. Absent when none."""
+    preparing: NotRequired[bool]
+    r"""`true` when nothing could be listed because the source is still being prepared (its copy is not finished yet):
+    `items` is empty, the totals are 0 and there is no cursor to page on with. Ask again in a moment; the rows are
+    listed once the copy is done. Absent otherwise.
+
+    """
     success: Literal[True]
     r"""Always `true` on HTTP 200. Failures use 4xx/5xx error envelopes, not this body shape."""
     error_code: NotRequired[Nullable[int]]
@@ -739,10 +889,20 @@ class KnowledgeHubNodesResponse(BaseModel):
     r"""Present when `include=breadcrumbs`; otherwise `null`."""
 
     counts: Nullable[Counts]
-    r"""Present when `include=counts`; otherwise `null`."""
+    r"""Present when `include=counts`; otherwise `null`. Counted and carried with `pagination.totalItems`, also through pages that do not ask for them. A later page that asks for counts with a cursor that carries no per-type counts counts the whole result again, `totalItems` too."""
 
     permissions: Nullable[Permissions]
     r"""Present when `include=permissions`; otherwise `null`."""
+
+    not_ready: Annotated[Optional[List[str]], pydantic.Field(alias="notReady")] = None
+    r"""Ids of the sources left out of this listing because their copy is not made yet (just connected, or right after an upgrade); the others are listed. Ask again in a moment. Absent when none."""
+
+    preparing: Optional[bool] = None
+    r"""`true` when nothing could be listed because the source is still being prepared (its copy is not finished yet):
+    `items` is empty, the totals are 0 and there is no cursor to page on with. Ask again in a moment; the rows are
+    listed once the copy is done. Absent otherwise.
+
+    """
 
     success: Annotated[
         Annotated[Literal[True], AfterValidator(validate_const(True))],
@@ -766,7 +926,7 @@ class KnowledgeHubNodesResponse(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["errorCode", "typed_records"])
+        optional_fields = set(["notReady", "preparing", "errorCode", "typed_records"])
         nullable_fields = set(
             [
                 "error",

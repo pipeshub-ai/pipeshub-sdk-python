@@ -1,6 +1,6 @@
 # TestConnectorConnectionResponse
 
-Check ran; see <code>success</code>
+Check ran; see `success`
 
 
 ## Fields

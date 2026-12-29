@@ -6,7 +6,7 @@ from pipeshub_sdk._hooks import HookContext
 from pipeshub_sdk.types import OptionalNullable, UNSET
 from pipeshub_sdk.utils import get_security_from_env
 from pipeshub_sdk.utils.unmarshal_json_response import unmarshal_json_response
-from typing import Any, List, Mapping, Optional, Union
+from typing import Any, Iterable, List, Mapping, Optional, Union
 
 
 class SemanticSearch(BaseSDK):
@@ -17,13 +17,16 @@ class SemanticSearch(BaseSDK):
         *,
         query: str,
         limit: Optional[int] = 8,
-        filters: Optional[Union[models.Filters, models.FiltersTypedDict]] = None,
+        filters: OptionalNullable[
+            Union[models.Filters, models.FiltersTypedDict]
+        ] = UNSET,
         created_after: Optional[str] = None,
         created_before: Optional[str] = None,
         modified_after: Optional[str] = None,
         modified_before: Optional[str] = None,
         max_chunks_per_record: Optional[int] = None,
         rewrite_query: Optional[bool] = False,
+        code_vector_scope: Optional[models.RetrieveRequestCodeVectorScope] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -42,14 +45,36 @@ class SemanticSearch(BaseSDK):
         model's rewritten and expanded versions.
 
         Nothing to find (no match, no accessible records, nothing indexed
-        yet) is a `200` with an empty `chunks` list.
+        yet) is a `200` with an empty `chunks` list and a `message` saying
+        why. When `filters` leave nothing the caller can read, the message
+        says so (\"No documents you can access match these filters. ...\"), so
+        a wrong id is not mistaken for an empty workspace.
+
+        `limit` is the most chunks returned. Fewer come back when fewer
+        passages match, or when a heading is joined to the passage after it
+        (see `RetrieveChunk.text`).
+
+        A search that takes longer than the server's search deadline (50
+        seconds by default) is stopped and answered `503`; see that response.
+        Every response, an error included, carries the request's id in the
+        `X-Request-Id` header: the caller's `X-Request-ID` with any character
+        outside `A-Za-z0-9._:-` removed and cut to 64 characters (`trace/42`
+        comes back as `trace42`), or a new one when none was sent or nothing
+        usable is left. Quote it when reporting a problem.
+
+        **Scope:** `semantic:write`. A token holding only `semantic:read` gets `403`, unlike
+        `POST /search`.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
-        :param query: What to find. This text is always searched.
+        :param query: What to find. This text is always searched. A query of only spaces is refused as an empty one is.
         :param limit: Most chunks to return, best first. Left out, the AI service uses 8.
-        :param filters: What retrieval is narrowed to for a turn: whole apps, and selections below app
+        :param filters: `null`, for `filters` or for any source list in it, means not given: the request runs as
+            if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+            An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+            What retrieval is narrowed to for a turn: whole apps, and selections below app
             level (record groups, folders, records). The keys are a union. For **org assistant**
             chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
             or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -61,9 +86,10 @@ class SemanticSearch(BaseSDK):
             them. A selected node that does not exist or that the caller cannot read contributes
             nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
             for that; a chat turn is not failed, its search simply finds nothing.
-            At most 200 ids may be sent in one request, counted across all keys, and every id must
-            be a valid UUID. A key this schema does not list is refused with 400; the message names
-            the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+            At most 200 ids may be sent in one request, counted across the id lists above (`people`
+            has its own limits and does not count), and every id in the lists above must be a valid UUID.
+            A key this schema does not list is refused with 400; the message names the key and lists
+            the allowed ones. A value of the wrong type is refused with 400 too.
 
             A selection that covers more than the configured number of nodes (50,000 by default),
             or that touches a source still being prepared for folder-level search, is refused:
@@ -84,6 +110,7 @@ class SemanticSearch(BaseSDK):
         :param rewrite_query: Also search rewritten and expanded versions of the query, made by the
             org's model (slower). The original text is still searched.
 
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -102,13 +129,14 @@ class SemanticSearch(BaseSDK):
         request = models.RetrieveRequest(
             query=query,
             limit=limit,
-            filters=utils.get_pydantic_model(filters, Optional[models.Filters]),
+            filters=utils.get_pydantic_model(filters, OptionalNullable[models.Filters]),
             created_after=created_after,
             created_before=created_before,
             modified_after=modified_after,
             modified_before=modified_before,
             max_chunks_per_record=max_chunks_per_record,
             rewrite_query=rewrite_query,
+            code_vector_scope=code_vector_scope,
         )
 
         req = self._build_request(
@@ -186,13 +214,16 @@ class SemanticSearch(BaseSDK):
         *,
         query: str,
         limit: Optional[int] = 8,
-        filters: Optional[Union[models.Filters, models.FiltersTypedDict]] = None,
+        filters: OptionalNullable[
+            Union[models.Filters, models.FiltersTypedDict]
+        ] = UNSET,
         created_after: Optional[str] = None,
         created_before: Optional[str] = None,
         modified_after: Optional[str] = None,
         modified_before: Optional[str] = None,
         max_chunks_per_record: Optional[int] = None,
         rewrite_query: Optional[bool] = False,
+        code_vector_scope: Optional[models.RetrieveRequestCodeVectorScope] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -211,14 +242,36 @@ class SemanticSearch(BaseSDK):
         model's rewritten and expanded versions.
 
         Nothing to find (no match, no accessible records, nothing indexed
-        yet) is a `200` with an empty `chunks` list.
+        yet) is a `200` with an empty `chunks` list and a `message` saying
+        why. When `filters` leave nothing the caller can read, the message
+        says so (\"No documents you can access match these filters. ...\"), so
+        a wrong id is not mistaken for an empty workspace.
+
+        `limit` is the most chunks returned. Fewer come back when fewer
+        passages match, or when a heading is joined to the passage after it
+        (see `RetrieveChunk.text`).
+
+        A search that takes longer than the server's search deadline (50
+        seconds by default) is stopped and answered `503`; see that response.
+        Every response, an error included, carries the request's id in the
+        `X-Request-Id` header: the caller's `X-Request-ID` with any character
+        outside `A-Za-z0-9._:-` removed and cut to 64 characters (`trace/42`
+        comes back as `trace42`), or a new one when none was sent or nothing
+        usable is left. Quote it when reporting a problem.
+
+        **Scope:** `semantic:write`. A token holding only `semantic:read` gets `403`, unlike
+        `POST /search`.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
-        :param query: What to find. This text is always searched.
+        :param query: What to find. This text is always searched. A query of only spaces is refused as an empty one is.
         :param limit: Most chunks to return, best first. Left out, the AI service uses 8.
-        :param filters: What retrieval is narrowed to for a turn: whole apps, and selections below app
+        :param filters: `null`, for `filters` or for any source list in it, means not given: the request runs as
+            if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+            An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+            What retrieval is narrowed to for a turn: whole apps, and selections below app
             level (record groups, folders, records). The keys are a union. For **org assistant**
             chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
             or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -230,9 +283,10 @@ class SemanticSearch(BaseSDK):
             them. A selected node that does not exist or that the caller cannot read contributes
             nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
             for that; a chat turn is not failed, its search simply finds nothing.
-            At most 200 ids may be sent in one request, counted across all keys, and every id must
-            be a valid UUID. A key this schema does not list is refused with 400; the message names
-            the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+            At most 200 ids may be sent in one request, counted across the id lists above (`people`
+            has its own limits and does not count), and every id in the lists above must be a valid UUID.
+            A key this schema does not list is refused with 400; the message names the key and lists
+            the allowed ones. A value of the wrong type is refused with 400 too.
 
             A selection that covers more than the configured number of nodes (50,000 by default),
             or that touches a source still being prepared for folder-level search, is refused:
@@ -253,6 +307,7 @@ class SemanticSearch(BaseSDK):
         :param rewrite_query: Also search rewritten and expanded versions of the query, made by the
             org's model (slower). The original text is still searched.
 
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -271,13 +326,14 @@ class SemanticSearch(BaseSDK):
         request = models.RetrieveRequest(
             query=query,
             limit=limit,
-            filters=utils.get_pydantic_model(filters, Optional[models.Filters]),
+            filters=utils.get_pydantic_model(filters, OptionalNullable[models.Filters]),
             created_after=created_after,
             created_before=created_before,
             modified_after=modified_after,
             modified_before=modified_before,
             max_chunks_per_record=max_chunks_per_record,
             rewrite_query=rewrite_query,
+            code_vector_scope=code_vector_scope,
         )
 
         req = self._build_request_async(
@@ -354,15 +410,20 @@ class SemanticSearch(BaseSDK):
         self,
         *,
         query: str,
-        filters: Optional[Union[models.Filters, models.FiltersTypedDict]] = None,
+        no_sources: Optional[bool] = None,
+        filters: OptionalNullable[
+            Union[models.Filters, models.FiltersTypedDict]
+        ] = UNSET,
         limit: Optional[int] = 10,
         created_after: Optional[str] = None,
         created_before: Optional[str] = None,
         modified_after: Optional[str] = None,
         modified_before: Optional[str] = None,
         rewrite_query: Optional[bool] = True,
+        code_vector_scope: Optional[models.SemanticSearchRequestCodeVectorScope] = None,
         timeline: Optional[models.Timeline] = None,
         save_history: Optional[bool] = True,
+        project_id: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -394,21 +455,35 @@ class SemanticSearch(BaseSDK):
         with ranked matches, each carrying a relevance score and the
         source document's metadata. Past searches can be retrieved via
         `GET /search`. With `saveHistory: false` nothing is saved and
-        there is no `searchId`.
+        there is no `searchId`. Nothing is saved either when the answer has
+        no `searchResults` and `storageIncomplete` is `true` (records matched
+        by name only, in `unindexedMatches`): a saved search keeps neither the
+        flag nor those matches, so it would read back later as a search that
+        matched nothing.
 
-        **Scopes:** an OAuth token needs `semantic:write`. The gateway also lets a token holding
-        only `semantic:read` through, but the search service then refuses it with the same `403`
-        (\"Insufficient scope. Required: semantic:write\"). Known defect.
+        **Scopes:** an OAuth token needs `semantic:read` or `semantic:write`; either one is enough, so
+        the requirement below names the smaller one.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param query: Natural language search query. The system understands
-            semantic meaning, not just keywords. A query containing HTML
-            markup or a printf-style format specifier (`%s`, `%x`, `%n`) is
-            refused with `400` `HTTP_BAD_REQUEST`.
+            semantic meaning, not just keywords. Surrounding whitespace is
+            trimmed; a blank query is refused with `400`. Markup such as `<id>`
+            and printf-style text such as `%s` are free text here and are not
+            refused.
 
-        :param filters: What retrieval is narrowed to for a turn: whole apps, and selections below app
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. Ignored outside a
+            project.
+
+        :param filters: `null`, for `filters` or for any source list in it, means not given: the request runs as
+            if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+            An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+            What retrieval is narrowed to for a turn: whole apps, and selections below app
             level (record groups, folders, records). The keys are a union. For **org assistant**
             chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
             or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -420,9 +495,10 @@ class SemanticSearch(BaseSDK):
             them. A selected node that does not exist or that the caller cannot read contributes
             nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
             for that; a chat turn is not failed, its search simply finds nothing.
-            At most 200 ids may be sent in one request, counted across all keys, and every id must
-            be a valid UUID. A key this schema does not list is refused with 400; the message names
-            the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+            At most 200 ids may be sent in one request, counted across the id lists above (`people`
+            has its own limits and does not count), and every id in the lists above must be a valid UUID.
+            A key this schema does not list is refused with 400; the message names the key and lists
+            the allowed ones. A value of the wrong type is refused with 400 too.
 
             A selection that covers more than the configured number of nodes (50,000 by default),
             or that touches a source still being prepared for folder-level search, is refused:
@@ -463,6 +539,7 @@ class SemanticSearch(BaseSDK):
             model call: faster, and suited to callers that write their own queries, such
             as an agent. The results can differ from a search with the rewrite.
 
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param timeline: Search a span of time period by period instead of ranking matches over the whole
             span, for questions such as \"how did this evolve\" or \"what changed between March
             and May\". A plain search returns the best matches overall, which bunch around one
@@ -492,6 +569,17 @@ class SemanticSearch(BaseSDK):
             stored and the response has no `searchId`. A server older than this field
             ignores it and saves the search.
 
+        :param project_id: Search inside a project: only the project's sources (its connectors,
+            collections, record groups and records) and its own uploaded files are
+            searched, as in a chat in the project. `filters` can then only narrow
+            that scope; an id outside it is dropped, and a record group, folder or
+            record the project does not list itself is dropped too. Left out, the
+            search is not limited to a project.
+            The caller needs at least viewer access, checked as for starting a chat
+            in the project: a project the caller cannot see answers `404`, an
+            archived one `409`, and with Projects turned off, `403`. An OAuth token
+            or PAT also needs `project:read`.
+
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -508,16 +596,19 @@ class SemanticSearch(BaseSDK):
             base_url = self._get_url(base_url, url_variables)
 
         request = models.SemanticSearchRequest(
+            no_sources=no_sources,
             query=query,
-            filters=utils.get_pydantic_model(filters, Optional[models.Filters]),
+            filters=utils.get_pydantic_model(filters, OptionalNullable[models.Filters]),
             limit=limit,
             created_after=created_after,
             created_before=created_before,
             modified_after=modified_after,
             modified_before=modified_before,
             rewrite_query=rewrite_query,
+            code_vector_scope=code_vector_scope,
             timeline=timeline,
             save_history=save_history,
+            project_id=project_id,
         )
 
         req = self._build_request(
@@ -554,7 +645,7 @@ class SemanticSearch(BaseSDK):
                 config=self.sdk_configuration,
                 base_url=base_url or "",
                 operation_id="search",
-                oauth2_scopes=["semantic:write"],
+                oauth2_scopes=["semantic:read"],
                 security_source=get_security_from_env(
                     self.sdk_configuration.security, models.Security
                 ),
@@ -572,11 +663,13 @@ class SemanticSearch(BaseSDK):
                 models.SemanticSearchExecuteResponse, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "422"], "application/json"
+            http_res, ["400", "401", "403", "404", "409", "422"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -584,7 +677,7 @@ class SemanticSearch(BaseSDK):
             raise errors.PipeshubDefaultError(
                 "API error occurred", http_res, http_res_text
             )
-        if utils.match_response(http_res, ["502", "5XX"], "*"):
+        if utils.match_response(http_res, "5XX", "*"):
             http_res_text = utils.stream_to_text(http_res)
             raise errors.PipeshubDefaultError(
                 "API error occurred", http_res, http_res_text
@@ -596,15 +689,20 @@ class SemanticSearch(BaseSDK):
         self,
         *,
         query: str,
-        filters: Optional[Union[models.Filters, models.FiltersTypedDict]] = None,
+        no_sources: Optional[bool] = None,
+        filters: OptionalNullable[
+            Union[models.Filters, models.FiltersTypedDict]
+        ] = UNSET,
         limit: Optional[int] = 10,
         created_after: Optional[str] = None,
         created_before: Optional[str] = None,
         modified_after: Optional[str] = None,
         modified_before: Optional[str] = None,
         rewrite_query: Optional[bool] = True,
+        code_vector_scope: Optional[models.SemanticSearchRequestCodeVectorScope] = None,
         timeline: Optional[models.Timeline] = None,
         save_history: Optional[bool] = True,
+        project_id: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -636,21 +734,35 @@ class SemanticSearch(BaseSDK):
         with ranked matches, each carrying a relevance score and the
         source document's metadata. Past searches can be retrieved via
         `GET /search`. With `saveHistory: false` nothing is saved and
-        there is no `searchId`.
+        there is no `searchId`. Nothing is saved either when the answer has
+        no `searchResults` and `storageIncomplete` is `true` (records matched
+        by name only, in `unindexedMatches`): a saved search keeps neither the
+        flag nor those matches, so it would read back later as a search that
+        matched nothing.
 
-        **Scopes:** an OAuth token needs `semantic:write`. The gateway also lets a token holding
-        only `semantic:read` through, but the search service then refuses it with the same `403`
-        (\"Insufficient scope. Required: semantic:write\"). Known defect.
+        **Scopes:** an OAuth token needs `semantic:read` or `semantic:write`; either one is enough, so
+        the requirement below names the smaller one.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param query: Natural language search query. The system understands
-            semantic meaning, not just keywords. A query containing HTML
-            markup or a printf-style format specifier (`%s`, `%x`, `%n`) is
-            refused with `400` `HTTP_BAD_REQUEST`.
+            semantic meaning, not just keywords. Surrounding whitespace is
+            trimmed; a blank query is refused with `400`. Markup such as `<id>`
+            and printf-style text such as `%s` are free text here and are not
+            refused.
 
-        :param filters: What retrieval is narrowed to for a turn: whole apps, and selections below app
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. Ignored outside a
+            project.
+
+        :param filters: `null`, for `filters` or for any source list in it, means not given: the request runs as
+            if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+            An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+            What retrieval is narrowed to for a turn: whole apps, and selections below app
             level (record groups, folders, records). The keys are a union. For **org assistant**
             chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
             or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -662,9 +774,10 @@ class SemanticSearch(BaseSDK):
             them. A selected node that does not exist or that the caller cannot read contributes
             nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
             for that; a chat turn is not failed, its search simply finds nothing.
-            At most 200 ids may be sent in one request, counted across all keys, and every id must
-            be a valid UUID. A key this schema does not list is refused with 400; the message names
-            the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+            At most 200 ids may be sent in one request, counted across the id lists above (`people`
+            has its own limits and does not count), and every id in the lists above must be a valid UUID.
+            A key this schema does not list is refused with 400; the message names the key and lists
+            the allowed ones. A value of the wrong type is refused with 400 too.
 
             A selection that covers more than the configured number of nodes (50,000 by default),
             or that touches a source still being prepared for folder-level search, is refused:
@@ -705,6 +818,7 @@ class SemanticSearch(BaseSDK):
             model call: faster, and suited to callers that write their own queries, such
             as an agent. The results can differ from a search with the rewrite.
 
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param timeline: Search a span of time period by period instead of ranking matches over the whole
             span, for questions such as \"how did this evolve\" or \"what changed between March
             and May\". A plain search returns the best matches overall, which bunch around one
@@ -734,6 +848,17 @@ class SemanticSearch(BaseSDK):
             stored and the response has no `searchId`. A server older than this field
             ignores it and saves the search.
 
+        :param project_id: Search inside a project: only the project's sources (its connectors,
+            collections, record groups and records) and its own uploaded files are
+            searched, as in a chat in the project. `filters` can then only narrow
+            that scope; an id outside it is dropped, and a record group, folder or
+            record the project does not list itself is dropped too. Left out, the
+            search is not limited to a project.
+            The caller needs at least viewer access, checked as for starting a chat
+            in the project: a project the caller cannot see answers `404`, an
+            archived one `409`, and with Projects turned off, `403`. An OAuth token
+            or PAT also needs `project:read`.
+
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -750,16 +875,19 @@ class SemanticSearch(BaseSDK):
             base_url = self._get_url(base_url, url_variables)
 
         request = models.SemanticSearchRequest(
+            no_sources=no_sources,
             query=query,
-            filters=utils.get_pydantic_model(filters, Optional[models.Filters]),
+            filters=utils.get_pydantic_model(filters, OptionalNullable[models.Filters]),
             limit=limit,
             created_after=created_after,
             created_before=created_before,
             modified_after=modified_after,
             modified_before=modified_before,
             rewrite_query=rewrite_query,
+            code_vector_scope=code_vector_scope,
             timeline=timeline,
             save_history=save_history,
+            project_id=project_id,
         )
 
         req = self._build_request_async(
@@ -796,7 +924,7 @@ class SemanticSearch(BaseSDK):
                 config=self.sdk_configuration,
                 base_url=base_url or "",
                 operation_id="search",
-                oauth2_scopes=["semantic:write"],
+                oauth2_scopes=["semantic:read"],
                 security_source=get_security_from_env(
                     self.sdk_configuration.security, models.Security
                 ),
@@ -814,11 +942,13 @@ class SemanticSearch(BaseSDK):
                 models.SemanticSearchExecuteResponse, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "422"], "application/json"
+            http_res, ["400", "401", "403", "404", "409", "422"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -826,7 +956,7 @@ class SemanticSearch(BaseSDK):
             raise errors.PipeshubDefaultError(
                 "API error occurred", http_res, http_res_text
             )
-        if utils.match_response(http_res, ["502", "5XX"], "*"):
+        if utils.match_response(http_res, "5XX", "*"):
             http_res_text = await utils.stream_to_text_async(http_res)
             raise errors.PipeshubDefaultError(
                 "API error occurred", http_res, http_res_text
@@ -866,6 +996,10 @@ class SemanticSearch(BaseSDK):
         `pagination.totalCount` (and with it `totalPages` and `hasNextPage`)
         counts the searches the listing itself holds: the caller's own and those
         shared with them in their organization.
+
+        For a token limited to some knowledge, `query` is a short notice in
+        place of the search text, unless the search found something and the
+        token can reach all of it. `GET /search/{searchId}` does the same.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -1042,6 +1176,10 @@ class SemanticSearch(BaseSDK):
         counts the searches the listing itself holds: the caller's own and those
         shared with them in their organization.
 
+        For a token limited to some knowledge, `query` is a short notice in
+        place of the search text, unless the search found something and the
+        token can reach all of it. `GET /search/{searchId}` does the same.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -1198,18 +1336,15 @@ class SemanticSearch(BaseSDK):
     ) -> models.DeleteSearchHistoryResponse:
         r"""Clear all search history
 
-        Permanently delete every persisted search row owned by, or shared
-        with, the authenticated user, along with the citation rows those
-        searches reference. The action cannot be undone. Searches other
-        users shared with the caller are deleted for their owners too, even
-        when the caller only has `read` access.
+        Permanently delete every persisted search row the authenticated
+        user owns, along with the citation rows those searches reference.
+        The action cannot be undone. Searches other users shared with the
+        caller are left alone.
 
-        Scoped to the caller's org and limited to rows where
-        `isArchived: false`. The optional `shared`, `startDate` and
-        `endDate` query filters narrow what is deleted; `search` is
-        validated but has no effect. If nothing matches (including the case
-        where every row is already archived), the endpoint returns `404`
-        rather than a successful no-op.
+        Scoped to the caller's org; archived searches are deleted too. The
+        optional `shared`, `startDate` and `endDate` query filters narrow
+        what is deleted; `search` is validated but has no effect. If nothing
+        matches, the endpoint returns `404` rather than a successful no-op.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -1329,18 +1464,15 @@ class SemanticSearch(BaseSDK):
     ) -> models.DeleteSearchHistoryResponse:
         r"""Clear all search history
 
-        Permanently delete every persisted search row owned by, or shared
-        with, the authenticated user, along with the citation rows those
-        searches reference. The action cannot be undone. Searches other
-        users shared with the caller are deleted for their owners too, even
-        when the caller only has `read` access.
+        Permanently delete every persisted search row the authenticated
+        user owns, along with the citation rows those searches reference.
+        The action cannot be undone. Searches other users shared with the
+        caller are left alone.
 
-        Scoped to the caller's org and limited to rows where
-        `isArchived: false`. The optional `shared`, `startDate` and
-        `endDate` query filters narrow what is deleted; `search` is
-        validated but has no effect. If nothing matches (including the case
-        where every row is already archived), the endpoint returns `404`
-        rather than a successful no-op.
+        Scoped to the caller's org; archived searches are deleted too. The
+        optional `shared`, `startDate` and `endDate` query filters narrow
+        what is deleted; `search` is validated but has no effect. If nothing
+        matches, the endpoint returns `404` rather than a successful no-op.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -1730,15 +1862,16 @@ class SemanticSearch(BaseSDK):
         r"""Delete search by ID
 
         Permanently delete a single persisted search row, plus every
-        citation row referenced by its `citationIds`. The caller must
-        either own the row or have it shared with them: a user the search
-        was shared with, even with `read` access only, deletes the owner's
-        search for everyone.
+        citation row referenced by its `citationIds`. Only the owner can
+        delete it; a user the search was shared with gets `404`.
 
-        Scoped to the caller's org and limited to rows where
-        `isArchived: false`; an archived or already-deleted row is `404`.
+        Scoped to the caller's org. An archived search is deleted too; an
+        already-deleted one is `404`.
         The optional `shared`, `startDate` and `endDate` query filters must
         also match, otherwise `404`; `search` is validated but has no effect.
+
+        **Scope:** `semantic:delete`. The default scope set of a new personal access token leaves it
+        out; ask for it when creating the token.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -1866,15 +1999,16 @@ class SemanticSearch(BaseSDK):
         r"""Delete search by ID
 
         Permanently delete a single persisted search row, plus every
-        citation row referenced by its `citationIds`. The caller must
-        either own the row or have it shared with them: a user the search
-        was shared with, even with `read` access only, deletes the owner's
-        search for everyone.
+        citation row referenced by its `citationIds`. Only the owner can
+        delete it; a user the search was shared with gets `404`.
 
-        Scoped to the caller's org and limited to rows where
-        `isArchived: false`; an archived or already-deleted row is `404`.
+        Scoped to the caller's org. An archived search is deleted too; an
+        already-deleted one is `404`.
         The optional `shared`, `startDate` and `endDate` query filters must
         also match, otherwise `404`; `search` is validated but has no effect.
+
+        **Scope:** `semantic:delete`. The default scope set of a new personal access token leaves it
+        out; ask for it when creating the token.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2003,11 +2137,11 @@ class SemanticSearch(BaseSDK):
 
         Archive a specific search result. Archived searches are hidden
         from the search history and from `GET /search/{searchId}`, and
-        cannot be shared, unshared or deleted until they are unarchived.
+        cannot be shared or unshared until they are unarchived. They can
+        still be deleted.
 
-        The caller must own the search or have it shared with them: a user
-        the search was shared with, even with `read` access only, can
-        archive the owner's search for everyone.
+        Only the owner can archive it; a user the search was shared with
+        gets `404`.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2099,7 +2233,7 @@ class SemanticSearch(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ArchiveSearchResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2136,11 +2270,11 @@ class SemanticSearch(BaseSDK):
 
         Archive a specific search result. Archived searches are hidden
         from the search history and from `GET /search/{searchId}`, and
-        cannot be shared, unshared or deleted until they are unarchived.
+        cannot be shared or unshared until they are unarchived. They can
+        still be deleted.
 
-        The caller must own the search or have it shared with them: a user
-        the search was shared with, even with `read` access only, can
-        archive the owner's search for everyone.
+        Only the owner can archive it; a user the search was shared with
+        gets `404`.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2232,7 +2366,7 @@ class SemanticSearch(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ArchiveSearchResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2268,7 +2402,7 @@ class SemanticSearch(BaseSDK):
         r"""Unarchive a search
 
         Restore a previously archived search result back to the active search history.
-        The owner or any user the search was shared with can unarchive it.
+        Only the owner can unarchive it.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2360,7 +2494,7 @@ class SemanticSearch(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.UnarchiveSearchResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -2396,7 +2530,7 @@ class SemanticSearch(BaseSDK):
         r"""Unarchive a search
 
         Restore a previously archived search result back to the active search history.
-        The owner or any user the search was shared with can unarchive it.
+        Only the owner can unarchive it.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2488,11 +2622,945 @@ class SemanticSearch(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.UnarchiveSearchResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    def grep_records(
+        self,
+        *,
+        pattern: str,
+        regex: Optional[bool] = False,
+        case_sensitive: Optional[bool] = False,
+        filters: OptionalNullable[
+            Union[models.Filters, models.FiltersTypedDict]
+        ] = UNSET,
+        paths: Optional[Iterable[str]] = None,
+        limit: Optional[int] = 20,
+        context_lines: Optional[int] = 2,
+        max_matches_per_record: Optional[int] = 5,
+        time_budget_ms: Optional[int] = 8000,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.GrepResponse:
+        r"""Find an exact string or regular expression
+
+        Find records whose text contains an exact string or matches a regular
+        expression, and return the matching lines with their line numbers and
+        surrounding lines. Use it for identifiers, error codes, ticket keys and
+        code, where meaning-based search ranks the wrong things.
+
+        The pattern is literal text unless `regex` is `true`, when it is a
+        regular expression (see `regex` on the request for what is refused).
+        Matching ignores case unless `caseSensitive` is `true`. Any characters
+        can be searched, including `<`, `>`, `&`, `;` and `->`. A pattern that
+        is one line, at most 500 characters, and a valid regular expression is
+        accepted.
+
+        **Who can see what:** only records the caller can read are searched and
+        returned, decided by the same access check as `POST /search`. A record
+        the caller cannot read is never counted or named.
+
+        **Scope:** `filters.apps` and `filters.kb` limit the search to
+        connectors and collections, as in `POST /search`. `paths` keeps only
+        records whose name (or, for code, file path) matches a shell-style
+        glob such as `*.py`. `filters.apps` or `filters.kb` ids the caller
+        cannot reach are ignored; if none remain the result is empty.
+        Exact-text search does not apply `filters.people`:
+        a request with it returns no records, with `coverage.complete`
+        `false` and a `coverage.note` that says so.
+
+        **Scopes:** a token with `semantic:read` or `semantic:write` may call
+        this; it only reads.
+
+        **Line numbers:** for source code they are the file's own line numbers,
+        and each match names the enclosing function or class in `symbol` when
+        the record was indexed as code. For other records they count lines of
+        the record's indexed text.
+
+        **Completeness:** searching and reading the records stops at
+        `timeBudgetMs`; the access check that decides which records the caller
+        can read has no deadline of its own. When it stopped early or could not cover every
+        source, `coverage.complete` is `false` and `coverage.note` says what was
+        missed; a record missing from the result is then not evidence that the
+        text is absent. `coverage` describes only records the caller can read. Nothing is saved
+        to search history.
+
+        Needs local file storage; otherwise `501`.
+
+
+        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+
+        :param pattern: One line of text to find. Literal unless `regex` is `true`.
+        :param regex: Read `pattern` as a regular expression (Python syntax, including
+            `\d`, `\w`, `\b`, lookarounds and `(?i)`). Refused with `400`: a
+            back-reference or any reference to an earlier group; a counted
+            repeat above 100; a counted repeat inside another counted repeat or
+            after a group that holds one; groups nested deeper than 20; and any
+            `(?` form other than a plain group, look-around, a named group or
+            `(?i)`. A line matches when the expression matches within it.
+
+        :param case_sensitive: Match case exactly.
+        :param filters: `null`, for `filters` or for any source list in it, means not given: the request runs as
+            if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+            An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+            What retrieval is narrowed to for a turn: whole apps, and selections below app
+            level (record groups, folders, records). The keys are a union. For **org assistant**
+            chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
+            or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
+            and tool configuration. Sending `{ \"apps\": [], \"kb\": [] }` on an agent stream means
+            **no** knowledge sources for that turn (it is not “full org default”).
+
+            A selection below app level is the whole scope of the turn: with `recordGroups`,
+            `records` or `recordsExact` present, an absent or empty `apps` / `kb` means none of
+            them. A selected node that does not exist or that the caller cannot read contributes
+            nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
+            for that; a chat turn is not failed, its search simply finds nothing.
+            At most 200 ids may be sent in one request, counted across the id lists above (`people`
+            has its own limits and does not count), and every id in the lists above must be a valid UUID.
+            A key this schema does not list is refused with 400; the message names the key and lists
+            the allowed ones. A value of the wrong type is refused with 400 too.
+
+            A selection that covers more than the configured number of nodes (50,000 by default),
+            or that touches a source still being prepared for folder-level search, is refused:
+            `/search` and the non-streaming chat routes answer 422 with the message, and a chat
+            stream ends with an error frame (`RUN_ERROR`, or `error` on the legacy protocol)
+            whose `code` is `selection_too_large` or `selection_not_ready` and whose `message`
+            says what to change. No model call is made for such a turn.
+
+        :param paths: Shell-style globs (`*.py`, `docs/*`). A record is kept when its name
+            or, for code, its file path matches any. Applied after the access check.
+
+        :param limit: Most records to return.
+        :param context_lines: Lines returned before and after each match.
+        :param max_matches_per_record: Most matching lines listed per record. `matchCount` still counts all of them.
+        :param time_budget_ms: How long the search may run before it returns what it has found. See `coverage`.
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.GrepRequest(
+            pattern=pattern,
+            regex=regex,
+            case_sensitive=case_sensitive,
+            filters=utils.get_pydantic_model(filters, OptionalNullable[models.Filters]),
+            paths=utils.unmarshal(paths, Optional[List[str]]),
+            limit=limit,
+            context_lines=context_lines,
+            max_matches_per_record=max_matches_per_record,
+            time_budget_ms=time_budget_ms,
+        )
+
+        req = self._build_request(
+            method="POST",
+            path="/search/grep",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=True,
+            request_has_path_params=False,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            get_serialized_body=lambda: utils.serialize_request_body(
+                request, False, False, "json", models.GrepRequest
+            ),
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth", "oauth2"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = self.do_request(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="grepRecords",
+                oauth2_scopes=["semantic:read"],
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Semantic Search"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(models.GrepResponse, http_res)
+        if utils.match_response(
+            http_res, ["400", "401", "403", "422"], "application/json"
+        ):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(
+            http_res, ["500", "501", "503", "504"], "application/json"
+        ):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    async def grep_records_async(
+        self,
+        *,
+        pattern: str,
+        regex: Optional[bool] = False,
+        case_sensitive: Optional[bool] = False,
+        filters: OptionalNullable[
+            Union[models.Filters, models.FiltersTypedDict]
+        ] = UNSET,
+        paths: Optional[Iterable[str]] = None,
+        limit: Optional[int] = 20,
+        context_lines: Optional[int] = 2,
+        max_matches_per_record: Optional[int] = 5,
+        time_budget_ms: Optional[int] = 8000,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.GrepResponse:
+        r"""Find an exact string or regular expression
+
+        Find records whose text contains an exact string or matches a regular
+        expression, and return the matching lines with their line numbers and
+        surrounding lines. Use it for identifiers, error codes, ticket keys and
+        code, where meaning-based search ranks the wrong things.
+
+        The pattern is literal text unless `regex` is `true`, when it is a
+        regular expression (see `regex` on the request for what is refused).
+        Matching ignores case unless `caseSensitive` is `true`. Any characters
+        can be searched, including `<`, `>`, `&`, `;` and `->`. A pattern that
+        is one line, at most 500 characters, and a valid regular expression is
+        accepted.
+
+        **Who can see what:** only records the caller can read are searched and
+        returned, decided by the same access check as `POST /search`. A record
+        the caller cannot read is never counted or named.
+
+        **Scope:** `filters.apps` and `filters.kb` limit the search to
+        connectors and collections, as in `POST /search`. `paths` keeps only
+        records whose name (or, for code, file path) matches a shell-style
+        glob such as `*.py`. `filters.apps` or `filters.kb` ids the caller
+        cannot reach are ignored; if none remain the result is empty.
+        Exact-text search does not apply `filters.people`:
+        a request with it returns no records, with `coverage.complete`
+        `false` and a `coverage.note` that says so.
+
+        **Scopes:** a token with `semantic:read` or `semantic:write` may call
+        this; it only reads.
+
+        **Line numbers:** for source code they are the file's own line numbers,
+        and each match names the enclosing function or class in `symbol` when
+        the record was indexed as code. For other records they count lines of
+        the record's indexed text.
+
+        **Completeness:** searching and reading the records stops at
+        `timeBudgetMs`; the access check that decides which records the caller
+        can read has no deadline of its own. When it stopped early or could not cover every
+        source, `coverage.complete` is `false` and `coverage.note` says what was
+        missed; a record missing from the result is then not evidence that the
+        text is absent. `coverage` describes only records the caller can read. Nothing is saved
+        to search history.
+
+        Needs local file storage; otherwise `501`.
+
+
+        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+
+        :param pattern: One line of text to find. Literal unless `regex` is `true`.
+        :param regex: Read `pattern` as a regular expression (Python syntax, including
+            `\d`, `\w`, `\b`, lookarounds and `(?i)`). Refused with `400`: a
+            back-reference or any reference to an earlier group; a counted
+            repeat above 100; a counted repeat inside another counted repeat or
+            after a group that holds one; groups nested deeper than 20; and any
+            `(?` form other than a plain group, look-around, a named group or
+            `(?i)`. A line matches when the expression matches within it.
+
+        :param case_sensitive: Match case exactly.
+        :param filters: `null`, for `filters` or for any source list in it, means not given: the request runs as
+            if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+            An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+            What retrieval is narrowed to for a turn: whole apps, and selections below app
+            level (record groups, folders, records). The keys are a union. For **org assistant**
+            chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
+            or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
+            and tool configuration. Sending `{ \"apps\": [], \"kb\": [] }` on an agent stream means
+            **no** knowledge sources for that turn (it is not “full org default”).
+
+            A selection below app level is the whole scope of the turn: with `recordGroups`,
+            `records` or `recordsExact` present, an absent or empty `apps` / `kb` means none of
+            them. A selected node that does not exist or that the caller cannot read contributes
+            nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
+            for that; a chat turn is not failed, its search simply finds nothing.
+            At most 200 ids may be sent in one request, counted across the id lists above (`people`
+            has its own limits and does not count), and every id in the lists above must be a valid UUID.
+            A key this schema does not list is refused with 400; the message names the key and lists
+            the allowed ones. A value of the wrong type is refused with 400 too.
+
+            A selection that covers more than the configured number of nodes (50,000 by default),
+            or that touches a source still being prepared for folder-level search, is refused:
+            `/search` and the non-streaming chat routes answer 422 with the message, and a chat
+            stream ends with an error frame (`RUN_ERROR`, or `error` on the legacy protocol)
+            whose `code` is `selection_too_large` or `selection_not_ready` and whose `message`
+            says what to change. No model call is made for such a turn.
+
+        :param paths: Shell-style globs (`*.py`, `docs/*`). A record is kept when its name
+            or, for code, its file path matches any. Applied after the access check.
+
+        :param limit: Most records to return.
+        :param context_lines: Lines returned before and after each match.
+        :param max_matches_per_record: Most matching lines listed per record. `matchCount` still counts all of them.
+        :param time_budget_ms: How long the search may run before it returns what it has found. See `coverage`.
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.GrepRequest(
+            pattern=pattern,
+            regex=regex,
+            case_sensitive=case_sensitive,
+            filters=utils.get_pydantic_model(filters, OptionalNullable[models.Filters]),
+            paths=utils.unmarshal(paths, Optional[List[str]]),
+            limit=limit,
+            context_lines=context_lines,
+            max_matches_per_record=max_matches_per_record,
+            time_budget_ms=time_budget_ms,
+        )
+
+        req = self._build_request_async(
+            method="POST",
+            path="/search/grep",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=True,
+            request_has_path_params=False,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            get_serialized_body=lambda: utils.serialize_request_body(
+                request, False, False, "json", models.GrepRequest
+            ),
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth", "oauth2"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = await self.do_request_async(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="grepRecords",
+                oauth2_scopes=["semantic:read"],
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Semantic Search"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(models.GrepResponse, http_res)
+        if utils.match_response(
+            http_res, ["400", "401", "403", "422"], "application/json"
+        ):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(
+            http_res, ["500", "501", "503", "504"], "application/json"
+        ):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    def search_entities(
+        self,
+        *,
+        query: str,
+        entity_types: Optional[Iterable[models.EntitySearchResultType]] = None,
+        named_entity_kinds: Optional[Iterable[str]] = None,
+        limit: Optional[int] = 10,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.EntitySearchResponse:
+        r"""Search knowledge-graph entities
+
+        Find entities in the organisation's knowledge graph by name or meaning:
+        departments, categories, subcategories, topics, languages, record
+        groups (a drive, a space, a project), record titles, people
+        (`person`: members of the organisation named by records) and
+        organisations (`organization`, such as CRM accounts) and, where
+        named-entity extraction is on, other named entities (`named_entity`).
+        `entityTypes` narrows the search to some of these kinds.
+
+        Only entities connected to records the caller can read are returned,
+        decided by the same access check as the assistant's entity tools. Each
+        result carries an `entityId` and `entityType`; pass both to
+        `POST /search/entities/neighbors` to see the records and related
+        entities around it (not for `person` or `organization` results, which
+        that call refuses).
+
+
+        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+
+        :param query: A name or phrase.
+        :param entity_types: Only these kinds. Omitted or empty means all. Where named-entity extraction is on, `organization` also finds organization and product named entities, unless `named_entity` is listed too, which then searches named entities of every kind. `person` finds people only: named people are never indexed for search.
+        :param named_entity_kinds: For `named_entity`, only these kinds, such as `person` or `organization`. Needs named-entity extraction: with it off, a request that asks for nothing else is refused (400), and otherwise these are ignored.
+        :param limit: Most entities to return.
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.EntitySearchRequest(
+            query=query,
+            entity_types=utils.unmarshal(
+                entity_types, Optional[List[models.EntitySearchResultType]]
+            ),
+            named_entity_kinds=utils.unmarshal(named_entity_kinds, Optional[List[str]]),
+            limit=limit,
+        )
+
+        req = self._build_request(
+            method="POST",
+            path="/search/entities",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=True,
+            request_has_path_params=False,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            get_serialized_body=lambda: utils.serialize_request_body(
+                request, False, False, "json", models.EntitySearchRequest
+            ),
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth", "oauth2"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = self.do_request(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="searchEntities",
+                oauth2_scopes=["semantic:read"],
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Semantic Search"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(models.EntitySearchResponse, http_res)
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    async def search_entities_async(
+        self,
+        *,
+        query: str,
+        entity_types: Optional[Iterable[models.EntitySearchResultType]] = None,
+        named_entity_kinds: Optional[Iterable[str]] = None,
+        limit: Optional[int] = 10,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.EntitySearchResponse:
+        r"""Search knowledge-graph entities
+
+        Find entities in the organisation's knowledge graph by name or meaning:
+        departments, categories, subcategories, topics, languages, record
+        groups (a drive, a space, a project), record titles, people
+        (`person`: members of the organisation named by records) and
+        organisations (`organization`, such as CRM accounts) and, where
+        named-entity extraction is on, other named entities (`named_entity`).
+        `entityTypes` narrows the search to some of these kinds.
+
+        Only entities connected to records the caller can read are returned,
+        decided by the same access check as the assistant's entity tools. Each
+        result carries an `entityId` and `entityType`; pass both to
+        `POST /search/entities/neighbors` to see the records and related
+        entities around it (not for `person` or `organization` results, which
+        that call refuses).
+
+
+        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+
+        :param query: A name or phrase.
+        :param entity_types: Only these kinds. Omitted or empty means all. Where named-entity extraction is on, `organization` also finds organization and product named entities, unless `named_entity` is listed too, which then searches named entities of every kind. `person` finds people only: named people are never indexed for search.
+        :param named_entity_kinds: For `named_entity`, only these kinds, such as `person` or `organization`. Needs named-entity extraction: with it off, a request that asks for nothing else is refused (400), and otherwise these are ignored.
+        :param limit: Most entities to return.
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.EntitySearchRequest(
+            query=query,
+            entity_types=utils.unmarshal(
+                entity_types, Optional[List[models.EntitySearchResultType]]
+            ),
+            named_entity_kinds=utils.unmarshal(named_entity_kinds, Optional[List[str]]),
+            limit=limit,
+        )
+
+        req = self._build_request_async(
+            method="POST",
+            path="/search/entities",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=True,
+            request_has_path_params=False,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            get_serialized_body=lambda: utils.serialize_request_body(
+                request, False, False, "json", models.EntitySearchRequest
+            ),
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth", "oauth2"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = await self.do_request_async(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="searchEntities",
+                oauth2_scopes=["semantic:read"],
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Semantic Search"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(models.EntitySearchResponse, http_res)
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    def entity_neighbors(
+        self,
+        *,
+        entity_id: str,
+        entity_type: models.EntityNeighborsRequestEntityType,
+        record_types: Optional[Iterable[str]] = None,
+        record_limit: Optional[int] = 20,
+        related_limit: Optional[int] = 20,
+        cursor: Optional[str] = None,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.EntityNeighborsResponse:
+        r"""Get an entity's records, related entities and relation types
+
+        Walk one step out from an entity: the records connected to it that the
+        caller can read (newest first), the other entities those records are
+        tagged with or mention (most shared first), and the relation types
+        that join them (`belongsToCategory`, `belongsToTopic`,
+        `belongsToLanguage`, `belongsToDepartment`, `mentionsEntity`).
+
+        Related entities are counted over the records listed in the same
+        response, never over records the caller cannot read. An entity the
+        caller cannot reach and an entity with no readable records answer the
+        same way: empty lists. Use `cursor` to page the records.
+
+
+        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+
+        :param entity_id: `entityId` from `POST /search/entities`.
+        :param entity_type: `entityType` from `POST /search/entities`. A `person` or `organization` result cannot be expanded here (400), nor a `named_entity` while named-entity extraction is off.
+        :param record_types: Only records of these types, such as `FILE` or `TICKET`.
+        :param record_limit: Most records to list.
+        :param related_limit: Most related entities to list.
+        :param cursor: Opaque: `nextCursor` from the previous page, unchanged. It continues only the request that returned it, for the same person, with the same `entityId`, `entityType` and `recordTypes`; any other answers 400. Omit it to start from the first page.
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.EntityNeighborsRequest(
+            entity_id=entity_id,
+            entity_type=entity_type,
+            record_types=utils.unmarshal(record_types, Optional[List[str]]),
+            record_limit=record_limit,
+            related_limit=related_limit,
+            cursor=cursor,
+        )
+
+        req = self._build_request(
+            method="POST",
+            path="/search/entities/neighbors",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=True,
+            request_has_path_params=False,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            get_serialized_body=lambda: utils.serialize_request_body(
+                request, False, False, "json", models.EntityNeighborsRequest
+            ),
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth", "oauth2"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = self.do_request(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="entityNeighbors",
+                oauth2_scopes=["semantic:read"],
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Semantic Search"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(models.EntityNeighborsResponse, http_res)
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    async def entity_neighbors_async(
+        self,
+        *,
+        entity_id: str,
+        entity_type: models.EntityNeighborsRequestEntityType,
+        record_types: Optional[Iterable[str]] = None,
+        record_limit: Optional[int] = 20,
+        related_limit: Optional[int] = 20,
+        cursor: Optional[str] = None,
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.EntityNeighborsResponse:
+        r"""Get an entity's records, related entities and relation types
+
+        Walk one step out from an entity: the records connected to it that the
+        caller can read (newest first), the other entities those records are
+        tagged with or mention (most shared first), and the relation types
+        that join them (`belongsToCategory`, `belongsToTopic`,
+        `belongsToLanguage`, `belongsToDepartment`, `mentionsEntity`).
+
+        Related entities are counted over the records listed in the same
+        response, never over records the caller cannot read. An entity the
+        caller cannot reach and an entity with no readable records answer the
+        same way: empty lists. Use `cursor` to page the records.
+
+
+        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+
+        :param entity_id: `entityId` from `POST /search/entities`.
+        :param entity_type: `entityType` from `POST /search/entities`. A `person` or `organization` result cannot be expanded here (400), nor a `named_entity` while named-entity extraction is off.
+        :param record_types: Only records of these types, such as `FILE` or `TICKET`.
+        :param record_limit: Most records to list.
+        :param related_limit: Most related entities to list.
+        :param cursor: Opaque: `nextCursor` from the previous page, unchanged. It continues only the request that returned it, for the same person, with the same `entityId`, `entityType` and `recordTypes`; any other answers 400. Omit it to start from the first page.
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.EntityNeighborsRequest(
+            entity_id=entity_id,
+            entity_type=entity_type,
+            record_types=utils.unmarshal(record_types, Optional[List[str]]),
+            record_limit=record_limit,
+            related_limit=related_limit,
+            cursor=cursor,
+        )
+
+        req = self._build_request_async(
+            method="POST",
+            path="/search/entities/neighbors",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=True,
+            request_has_path_params=False,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            get_serialized_body=lambda: utils.serialize_request_body(
+                request, False, False, "json", models.EntityNeighborsRequest
+            ),
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth", "oauth2"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = await self.do_request_async(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="entityNeighbors",
+                oauth2_scopes=["semantic:read"],
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Semantic Search"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(models.EntityNeighborsResponse, http_res)
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):

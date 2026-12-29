@@ -15,7 +15,7 @@ from pipeshub_sdk.types import (
 )
 import pydantic
 from pydantic import model_serializer
-from typing import List, Union
+from typing import List, Optional, Union
 from typing_extensions import Annotated, NotRequired, TypeAliasType, TypedDict
 
 
@@ -31,6 +31,46 @@ r"""Qdrant point identifier attached during vector lookup (shape varies by deplo
 
 PointID = TypeAliasType("PointID", Union[str, int, float])
 r"""Qdrant point identifier attached during vector lookup (shape varies by deployment)."""
+
+
+class SemanticSearchHitMetadataAuthorTypedDict(TypedDict):
+    r"""Who wrote the record (an AUTHORED_BY person). Null when none is recorded; absent when it could not be read."""
+
+    id: str
+    name: str
+    is_current_user: bool
+    r"""True only when this is the reader's own user."""
+
+
+class SemanticSearchHitMetadataAuthor(BaseModel):
+    r"""Who wrote the record (an AUTHORED_BY person). Null when none is recorded; absent when it could not be read."""
+
+    id: str
+
+    name: str
+
+    is_current_user: Annotated[bool, pydantic.Field(alias="isCurrentUser")]
+    r"""True only when this is the reader's own user."""
+
+
+class SemanticSearchHitMetadataLastModifiedByTypedDict(TypedDict):
+    r"""Who last changed the record (a LAST_MODIFIED_BY person). Null when none is recorded; absent when it could not be read."""
+
+    id: str
+    name: str
+    is_current_user: bool
+    r"""True only when this is the reader's own user."""
+
+
+class SemanticSearchHitMetadataLastModifiedBy(BaseModel):
+    r"""Who last changed the record (a LAST_MODIFIED_BY person). Null when none is recorded; absent when it could not be read."""
+
+    id: str
+
+    name: str
+
+    is_current_user: Annotated[bool, pydantic.Field(alias="isCurrentUser")]
+    r"""True only when this is the reader's own user."""
 
 
 class SemanticSearchHitMetadataTypedDict(TypedDict):
@@ -65,9 +105,12 @@ class SemanticSearchHitMetadataTypedDict(TypedDict):
     chunk_index: NotRequired[Nullable[int]]
     sheet_name: NotRequired[Nullable[str]]
     sheet_num: NotRequired[Nullable[int]]
+    slide_number: NotRequired[Nullable[int]]
+    r"""1-based slide of a presentation."""
     web_url: NotRequired[Nullable[str]]
     preview_renderable: NotRequired[Nullable[bool]]
     hide_weburl: NotRequired[Nullable[bool]]
+    r"""True when the record's link in its source system must not be shown or opened (for example a storage console link or a local path). The response still carries webUrl; a client that honours this flag shows no external link for the record (where PipesHub can show the record itself, the client may offer that instead). Absent or false: the link may be shown."""
     updated_at: NotRequired[Nullable[datetime]]
     categories: NotRequired[Nullable[List[str]]]
     departments: NotRequired[Nullable[List[str]]]
@@ -81,6 +124,16 @@ class SemanticSearchHitMetadataTypedDict(TypedDict):
     collection_name: NotRequired[Nullable[str]]
     block_index: NotRequired[Nullable[int]]
     block_id: NotRequired[Nullable[str]]
+    external_revision_id: NotRequired[str]
+    r"""The source's own revision token (ETag, rev, change key) when the content was read. Absent when the source gives none."""
+    block_hash: NotRequired[str]
+    r"""The block's reconciliation hash as `<alg>-<digest>` (for example `sha256-…`)."""
+    record_hash: NotRequired[str]
+    r"""Hash of the whole item as `<alg>-<digest>`, when the source gives one."""
+    fetched_at: NotRequired[datetime]
+    r"""When PipesHub read the content of this hit."""
+    indexed_at: NotRequired[datetime]
+    r"""When that content was last synced from its source."""
     is_block: NotRequired[Nullable[bool]]
     is_block_group: NotRequired[Nullable[bool]]
     is_record_summary: NotRequired[Nullable[bool]]
@@ -93,6 +146,18 @@ class SemanticSearchHitMetadataTypedDict(TypedDict):
     r"""Knowledge base id merged from graph record during retrieval (when present)."""
     point_id: NotRequired[Nullable[PointIDTypedDict]]
     r"""Qdrant point identifier attached during vector lookup (shape varies by deployment)."""
+    source_created_at_timestamp: NotRequired[Nullable[int]]
+    r"""When the source created the record (epoch ms). Null when the source gave no date; never the sync time. A Collections upload's is its upload time unless the file carried its own."""
+    source_last_modified_timestamp: NotRequired[Nullable[int]]
+    r"""When the source last changed the record (epoch ms). Null when the source gave no date; never the sync time."""
+    location: NotRequired[Nullable[List[str]]]
+    r"""The names of the folders above the record that the searcher may open, root first. Null when none can be shown or the calling app's limit does not cover the record's app whole."""
+    author: NotRequired[Nullable[SemanticSearchHitMetadataAuthorTypedDict]]
+    r"""Who wrote the record (an AUTHORED_BY person). Null when none is recorded; absent when it could not be read."""
+    last_modified_by: NotRequired[
+        Nullable[SemanticSearchHitMetadataLastModifiedByTypedDict]
+    ]
+    r"""Who last changed the record (a LAST_MODIFIED_BY person). Null when none is recorded; absent when it could not be read."""
 
 
 class SemanticSearchHitMetadata(BaseModel):
@@ -180,6 +245,11 @@ class SemanticSearchHitMetadata(BaseModel):
         UNSET
     )
 
+    slide_number: Annotated[
+        OptionalNullable[int], pydantic.Field(alias="slideNumber")
+    ] = UNSET
+    r"""1-based slide of a presentation."""
+
     web_url: Annotated[OptionalNullable[str], pydantic.Field(alias="webUrl")] = UNSET
 
     preview_renderable: Annotated[
@@ -189,6 +259,7 @@ class SemanticSearchHitMetadata(BaseModel):
     hide_weburl: Annotated[
         OptionalNullable[bool], pydantic.Field(alias="hideWeburl")
     ] = UNSET
+    r"""True when the record's link in its source system must not be shown or opened (for example a storage console link or a local path). The response still carries webUrl; a client that honours this flag shows no external link for the record (where PipesHub can show the record itself, the client may offer that instead). Absent or false: the link may be shown."""
 
     updated_at: Annotated[
         OptionalNullable[datetime], pydantic.Field(alias="updatedAt")
@@ -228,6 +299,23 @@ class SemanticSearchHitMetadata(BaseModel):
 
     block_id: Annotated[OptionalNullable[str], pydantic.Field(alias="blockId")] = UNSET
 
+    external_revision_id: Annotated[
+        Optional[str], pydantic.Field(alias="externalRevisionId")
+    ] = None
+    r"""The source's own revision token (ETag, rev, change key) when the content was read. Absent when the source gives none."""
+
+    block_hash: Annotated[Optional[str], pydantic.Field(alias="blockHash")] = None
+    r"""The block's reconciliation hash as `<alg>-<digest>` (for example `sha256-…`)."""
+
+    record_hash: Annotated[Optional[str], pydantic.Field(alias="recordHash")] = None
+    r"""Hash of the whole item as `<alg>-<digest>`, when the source gives one."""
+
+    fetched_at: Annotated[Optional[datetime], pydantic.Field(alias="fetchedAt")] = None
+    r"""When PipesHub read the content of this hit."""
+
+    indexed_at: Annotated[Optional[datetime], pydantic.Field(alias="indexedAt")] = None
+    r"""When that content was last synced from its source."""
+
     is_block: Annotated[OptionalNullable[bool], pydantic.Field(alias="isBlock")] = UNSET
 
     is_block_group: Annotated[
@@ -248,6 +336,28 @@ class SemanticSearchHitMetadata(BaseModel):
 
     point_id: OptionalNullable[PointID] = UNSET
     r"""Qdrant point identifier attached during vector lookup (shape varies by deployment)."""
+
+    source_created_at_timestamp: Annotated[
+        OptionalNullable[int], pydantic.Field(alias="sourceCreatedAtTimestamp")
+    ] = UNSET
+    r"""When the source created the record (epoch ms). Null when the source gave no date; never the sync time. A Collections upload's is its upload time unless the file carried its own."""
+
+    source_last_modified_timestamp: Annotated[
+        OptionalNullable[int], pydantic.Field(alias="sourceLastModifiedTimestamp")
+    ] = UNSET
+    r"""When the source last changed the record (epoch ms). Null when the source gave no date; never the sync time."""
+
+    location: OptionalNullable[List[str]] = UNSET
+    r"""The names of the folders above the record that the searcher may open, root first. Null when none can be shown or the calling app's limit does not cover the record's app whole."""
+
+    author: OptionalNullable[SemanticSearchHitMetadataAuthor] = UNSET
+    r"""Who wrote the record (an AUTHORED_BY person). Null when none is recorded; absent when it could not be read."""
+
+    last_modified_by: Annotated[
+        OptionalNullable[SemanticSearchHitMetadataLastModifiedBy],
+        pydantic.Field(alias="lastModifiedBy"),
+    ] = UNSET
+    r"""Who last changed the record (a LAST_MODIFIED_BY person). Null when none is recorded; absent when it could not be read."""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
@@ -274,6 +384,7 @@ class SemanticSearchHitMetadata(BaseModel):
                 "chunkIndex",
                 "sheetName",
                 "sheetNum",
+                "slideNumber",
                 "webUrl",
                 "previewRenderable",
                 "hideWeburl",
@@ -290,11 +401,21 @@ class SemanticSearchHitMetadata(BaseModel):
                 "_collection_name",
                 "blockIndex",
                 "blockId",
+                "externalRevisionId",
+                "blockHash",
+                "recordHash",
+                "fetchedAt",
+                "indexedAt",
                 "isBlock",
                 "isBlockGroup",
                 "isRecordSummary",
                 "kbId",
                 "point_id",
+                "sourceCreatedAtTimestamp",
+                "sourceLastModifiedTimestamp",
+                "location",
+                "author",
+                "lastModifiedBy",
             ]
         )
         nullable_fields = set(
@@ -320,6 +441,7 @@ class SemanticSearchHitMetadata(BaseModel):
                 "chunkIndex",
                 "sheetName",
                 "sheetNum",
+                "slideNumber",
                 "webUrl",
                 "previewRenderable",
                 "hideWeburl",
@@ -341,6 +463,11 @@ class SemanticSearchHitMetadata(BaseModel):
                 "isRecordSummary",
                 "kbId",
                 "point_id",
+                "sourceCreatedAtTimestamp",
+                "sourceLastModifiedTimestamp",
+                "location",
+                "author",
+                "lastModifiedBy",
             ]
         )
         serialized = handler(self)
@@ -365,6 +492,14 @@ class SemanticSearchHitMetadata(BaseModel):
         return m
 
 
+try:
+    SemanticSearchHitMetadataAuthor.model_rebuild()
+except NameError:
+    pass
+try:
+    SemanticSearchHitMetadataLastModifiedBy.model_rebuild()
+except NameError:
+    pass
 try:
     SemanticSearchHitMetadata.model_rebuild()
 except NameError:

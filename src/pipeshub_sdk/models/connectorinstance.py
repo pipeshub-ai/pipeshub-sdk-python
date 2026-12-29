@@ -22,16 +22,48 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
+ConnectorInstanceAccessLimit = Union[
+    Literal[
+        "CREATOR",
+        "ORG",
+    ],
+    UnrecognizedStr,
+]
+r"""Set when only some people may open the connector: CREATOR its creator,
+ORG the members of its organization. A member is never listed a limited
+connector its limit refuses; an admin sees every one with this field.
+
+"""
+
+
+RecordsWhenOff = Union[
+    Literal[
+        "keep",
+        "hide",
+    ],
+    UnrecognizedStr,
+]
+r"""What the connector's records do while it is off. `keep`: they stay searchable, with the
+access they had when it went off. `hide`: an admin turning it off hides them at once;
+credentials the source rejected keep them searchable for 24 hours, then hide them until
+someone signs in again; a connector turned off only to save its configuration keeps them
+searchable. Nothing is deleted either way. A new connector starts with `hide`; one created
+before this setting existed reads as `keep`.
+
+"""
+
+
 LastSyncOutcome = Union[
     Literal[
         "succeeded",
+        "partial",
         "failed",
         "stopped",
         "skipped",
     ],
     UnrecognizedStr,
 ]
-r"""How the last sync run ended"""
+r"""How the last sync run ended. `partial`: the sync ran to the end, but could not read all of the source or could not remove what is gone there."""
 
 
 Severity = Union[
@@ -133,11 +165,10 @@ class ConnectorInstanceTypedDict(TypedDict):
 
     """
     scope: NotRequired[ConnectorScope]
-    r"""Scope determines visibility and access control for connectors:<br>
-    <ul>
-    <li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-    <li><code>personal</code> - Private to the creating user only</li>
-    </ul>
+    r"""Scope determines visibility and access control for connectors:
+
+    - `team` - Available to all users in the organization (admin-only creation)
+    - `personal` - Private to the creating user only
 
     """
     is_active: NotRequired[bool]
@@ -150,9 +181,26 @@ class ConnectorInstanceTypedDict(TypedDict):
     r"""OAuth sign-in has completed"""
     is_locked: NotRequired[bool]
     r"""A sync or deletion holds the connector"""
+    access_limit: NotRequired[Nullable[ConnectorInstanceAccessLimit]]
+    r"""Set when only some people may open the connector: CREATOR its creator,
+    ORG the members of its organization. A member is never listed a limited
+    connector its limit refuses; an admin sees every one with this field.
+
+    """
+    records_when_off: NotRequired[RecordsWhenOff]
+    r"""What the connector's records do while it is off. `keep`: they stay searchable, with the
+    access they had when it went off. `hide`: an admin turning it off hides them at once;
+    credentials the source rejected keep them searchable for 24 hours, then hide them until
+    someone signs in again; a connector turned off only to save its configuration keeps them
+    searchable. Nothing is deleted either way. A new connector starts with `hide`; one created
+    before this setting existed reads as `keep`.
+
+    """
     status: NotRequired[Nullable[str]]
     r"""Lifecycle status, for example SYNCING or DELETING"""
     pending_full_sync: NotRequired[bool]
+    awaiting_first_sync: NotRequired[bool]
+    r"""Turned on, and its first sync has not finished yet."""
     desktop_online: NotRequired[bool]
     owner_device_id: NotRequired[Nullable[str]]
     r"""Local FS only. The desktop device that owns this connector"""
@@ -166,15 +214,15 @@ class ConnectorInstanceTypedDict(TypedDict):
     updated_at_timestamp: NotRequired[Nullable[int]]
     r"""Epoch milliseconds"""
     last_sync_started_at_timestamp: NotRequired[Nullable[int]]
-    r"""Epoch ms when the last sync run started; absent before the first run"""
+    r"""Epoch ms when the last sync run started; absent before the first run. A pass that links newly added users to the connector moves it too, when it starts."""
     last_sync_finished_at_timestamp: NotRequired[Nullable[int]]
     r"""Epoch ms when the last sync run ended, however it ended; absent until a run ends"""
     last_sync_outcome: NotRequired[Nullable[LastSyncOutcome]]
-    r"""How the last sync run ended"""
+    r"""How the last sync run ended. `partial`: the sync ran to the end, but could not read all of the source or could not remove what is gone there."""
     last_sync_summary: NotRequired[Nullable[Dict[str, Any]]]
-    r"""What the last run did, in the connector's own terms. For a Web connector: pagesSaved (written this run), pagesStored (kept after it, which Maximum pages caps), pagesVisited, failed, failedByStatus, robotsSkipped, noindexSkipped, skippedMaxPages, deferred, pruned, sitemapUrls, stopReason (max_pages, time_limit, stalled, rate_limited or null) and resumed."""
+    r"""What the last run did, in the connector's own terms. Any connector: stopReason start_not_recorded when the run did not start because its start could not be saved, and graph_busy when it failed because a write timed out, or kept colliding with other writers, past its retries. The write is the graph store's, except on PostgreSQL, where a timeout of another store on the same database (the key-value store) counts too. The next sync tries again. For a Web connector: pagesSaved (written this run), pagesStored (kept after it, which Maximum pages caps), pagesVisited, failed, failedByStatus, robotsSkipped, noindexSkipped, skippedMaxPages, deferred, pruned, sitemapUrls, stopReason (max_pages, time_limit, stalled, rate_limited or null) and resumed."""
     action_items: NotRequired[List[ActionItemTypedDict]]
-    r"""What the connector's admin has to do, shown as an action-needed badge on the instance card. Written by the connector at the end of each sync and when its auth settings are saved; empty when nothing is needed."""
+    r"""What the connector's admin has to do, shown as an action-needed badge on the instance card. Written by the connector at the end of each sync and when its auth settings are saved; empty when nothing is needed. Also holds access_limit_kept while accessLimit is set and the last full sync could not lift it, or access_limit_held when it could not because it kept access it could not confirm; its params then count the groups, places and items."""
     config: NotRequired[ConnectorSchemaTypedDict]
     r"""Configuration form for a connector type: the auth fields per auth type, the sync strategies and settings, and the sync and indexing filters."""
 
@@ -250,11 +298,10 @@ class ConnectorInstance(BaseModel):
     """
 
     scope: Optional[ConnectorScope] = None
-    r"""Scope determines visibility and access control for connectors:<br>
-    <ul>
-    <li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-    <li><code>personal</code> - Private to the creating user only</li>
-    </ul>
+    r"""Scope determines visibility and access control for connectors:
+
+    - `team` - Available to all users in the organization (admin-only creation)
+    - `personal` - Private to the creating user only
 
     """
 
@@ -279,12 +326,39 @@ class ConnectorInstance(BaseModel):
     is_locked: Annotated[Optional[bool], pydantic.Field(alias="isLocked")] = None
     r"""A sync or deletion holds the connector"""
 
+    access_limit: Annotated[
+        OptionalNullable[ConnectorInstanceAccessLimit],
+        pydantic.Field(alias="accessLimit"),
+    ] = UNSET
+    r"""Set when only some people may open the connector: CREATOR its creator,
+    ORG the members of its organization. A member is never listed a limited
+    connector its limit refuses; an admin sees every one with this field.
+
+    """
+
+    records_when_off: Annotated[
+        Optional[RecordsWhenOff], pydantic.Field(alias="recordsWhenOff")
+    ] = None
+    r"""What the connector's records do while it is off. `keep`: they stay searchable, with the
+    access they had when it went off. `hide`: an admin turning it off hides them at once;
+    credentials the source rejected keep them searchable for 24 hours, then hide them until
+    someone signs in again; a connector turned off only to save its configuration keeps them
+    searchable. Nothing is deleted either way. A new connector starts with `hide`; one created
+    before this setting existed reads as `keep`.
+
+    """
+
     status: OptionalNullable[str] = UNSET
     r"""Lifecycle status, for example SYNCING or DELETING"""
 
     pending_full_sync: Annotated[
         Optional[bool], pydantic.Field(alias="pendingFullSync")
     ] = None
+
+    awaiting_first_sync: Annotated[
+        Optional[bool], pydantic.Field(alias="awaitingFirstSync")
+    ] = None
+    r"""Turned on, and its first sync has not finished yet."""
 
     desktop_online: Annotated[Optional[bool], pydantic.Field(alias="desktopOnline")] = (
         None
@@ -322,7 +396,7 @@ class ConnectorInstance(BaseModel):
     last_sync_started_at_timestamp: Annotated[
         OptionalNullable[int], pydantic.Field(alias="lastSyncStartedAtTimestamp")
     ] = UNSET
-    r"""Epoch ms when the last sync run started; absent before the first run"""
+    r"""Epoch ms when the last sync run started; absent before the first run. A pass that links newly added users to the connector moves it too, when it starts."""
 
     last_sync_finished_at_timestamp: Annotated[
         OptionalNullable[int], pydantic.Field(alias="lastSyncFinishedAtTimestamp")
@@ -332,17 +406,17 @@ class ConnectorInstance(BaseModel):
     last_sync_outcome: Annotated[
         OptionalNullable[LastSyncOutcome], pydantic.Field(alias="lastSyncOutcome")
     ] = UNSET
-    r"""How the last sync run ended"""
+    r"""How the last sync run ended. `partial`: the sync ran to the end, but could not read all of the source or could not remove what is gone there."""
 
     last_sync_summary: Annotated[
         OptionalNullable[Dict[str, Any]], pydantic.Field(alias="lastSyncSummary")
     ] = UNSET
-    r"""What the last run did, in the connector's own terms. For a Web connector: pagesSaved (written this run), pagesStored (kept after it, which Maximum pages caps), pagesVisited, failed, failedByStatus, robotsSkipped, noindexSkipped, skippedMaxPages, deferred, pruned, sitemapUrls, stopReason (max_pages, time_limit, stalled, rate_limited or null) and resumed."""
+    r"""What the last run did, in the connector's own terms. Any connector: stopReason start_not_recorded when the run did not start because its start could not be saved, and graph_busy when it failed because a write timed out, or kept colliding with other writers, past its retries. The write is the graph store's, except on PostgreSQL, where a timeout of another store on the same database (the key-value store) counts too. The next sync tries again. For a Web connector: pagesSaved (written this run), pagesStored (kept after it, which Maximum pages caps), pagesVisited, failed, failedByStatus, robotsSkipped, noindexSkipped, skippedMaxPages, deferred, pruned, sitemapUrls, stopReason (max_pages, time_limit, stalled, rate_limited or null) and resumed."""
 
     action_items: Annotated[
         Optional[List[ActionItem]], pydantic.Field(alias="actionItems")
     ] = None
-    r"""What the connector's admin has to do, shown as an action-needed badge on the instance card. Written by the connector at the end of each sync and when its auth settings are saved; empty when nothing is needed."""
+    r"""What the connector's admin has to do, shown as an action-needed badge on the instance card. Written by the connector at the end of each sync and when its auth settings are saved; empty when nothing is needed. Also holds access_limit_kept while accessLimit is set and the last full sync could not lift it, or access_limit_held when it could not because it kept access it could not confirm; its params then count the groups, places and items."""
 
     config: Optional[ConnectorSchema] = None
     r"""Configuration form for a connector type: the auth fields per auth type, the sync strategies and settings, and the sync and indexing filters."""
@@ -373,8 +447,11 @@ class ConnectorInstance(BaseModel):
                 "isConfigured",
                 "isAuthenticated",
                 "isLocked",
+                "accessLimit",
+                "recordsWhenOff",
                 "status",
                 "pendingFullSync",
+                "awaitingFirstSync",
                 "desktopOnline",
                 "ownerDeviceId",
                 "ownerDeviceName",
@@ -395,6 +472,7 @@ class ConnectorInstance(BaseModel):
                 "personalConnectorType",
                 "connectorInfo",
                 "authType",
+                "accessLimit",
                 "status",
                 "ownerDeviceId",
                 "ownerDeviceName",

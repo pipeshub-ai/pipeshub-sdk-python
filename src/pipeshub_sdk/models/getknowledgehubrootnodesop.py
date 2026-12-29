@@ -19,8 +19,10 @@ GetKnowledgeHubRootNodesSortBy = Literal[
     "updatedAt",
     "size",
     "type",
+    "origin",
 ]
 r"""Field to sort results by. Omitted → default `updatedAt`.
+`type` and `origin` list by name where the graph store keeps no such order.
 Any other value is answered `400` (\"Invalid sort_by: ...\").
 
 """
@@ -65,6 +67,7 @@ class GetKnowledgeHubRootNodesRequestTypedDict(TypedDict):
     """
     sort_by: NotRequired[GetKnowledgeHubRootNodesSortBy]
     r"""Field to sort results by. Omitted → default `updatedAt`.
+    `type` and `origin` list by name where the graph store keeps no such order.
     Any other value is answered `400` (\"Invalid sort_by: ...\").
 
     """
@@ -78,6 +81,8 @@ class GetKnowledgeHubRootNodesRequestTypedDict(TypedDict):
     (inclusive) after surrounding whitespace is removed, otherwise `400`.
     When provided, the endpoint searches across the entire
     node tree regardless of the current browse level.
+    A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+    Length counts UTF-16 units, so one emoji is two characters.
     A repeated `q` is joined with commas into one query, and a `q` sent as an object
     (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -97,7 +102,8 @@ class GetKnowledgeHubRootNodesRequestTypedDict(TypedDict):
     `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
     `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
     `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-    `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+    `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+    `PULL_REQUEST`,
     `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
     `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -115,6 +121,24 @@ class GetKnowledgeHubRootNodesRequestTypedDict(TypedDict):
     non-existent IDs simply yield zero results.
 
     """
+    author_ids: NotRequired[str]
+    r"""Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+    Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+    turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+    groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+    exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+    with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+    """
+    modifier_ids: NotRequired[str]
+    r"""Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+    modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+    flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+    have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+    nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+    `GET /search/people?role=editor`.
+
+    """
     indexing_status: NotRequired[str]
     r"""Comma-separated list of indexing statuses to include. An unknown value
     is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
@@ -129,8 +153,8 @@ class GetKnowledgeHubRootNodesRequestTypedDict(TypedDict):
     Both bounds are optional (you may send just `gte:...` or just
     `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
     `gte` must be less than or equal to `lte` when both are present;
-    a bound that is not a whole number, is out of range, or an inverted
-    range is answered `400`. A value with no `gte:`/`lte:` part is ignored.
+    a bound that is not a whole number, is out of range, an inverted
+    range, or a part without `gte:` or `lte:` is answered `400`.
 
     """
     updated_at: NotRequired[str]
@@ -141,7 +165,8 @@ class GetKnowledgeHubRootNodesRequestTypedDict(TypedDict):
     r"""File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
     Both bounds are optional. Values must be non-negative and at most
     1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-    when both are present.
+    when both are present. Anything else, also a part without `gte:`
+    or `lte:`, is answered `400`.
 
     """
     flattened: NotRequired[bool]
@@ -158,7 +183,7 @@ class GetKnowledgeHubRootNodesRequestTypedDict(TypedDict):
     An unknown value is answered `400` (\"Invalid include value(s): ...\").
     Maximum 100 items.
 
-    Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+    Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
     """
 
@@ -213,6 +238,7 @@ class GetKnowledgeHubRootNodesRequest(BaseModel):
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = "updatedAt"
     r"""Field to sort results by. Omitted → default `updatedAt`.
+    `type` and `origin` list by name where the graph store keeps no such order.
     Any other value is answered `400` (\"Invalid sort_by: ...\").
 
     """
@@ -235,6 +261,8 @@ class GetKnowledgeHubRootNodesRequest(BaseModel):
     (inclusive) after surrounding whitespace is removed, otherwise `400`.
     When provided, the endpoint searches across the entire
     node tree regardless of the current browse level.
+    A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+    Length counts UTF-16 units, so one emoji is two characters.
     A repeated `q` is joined with commas into one query, and a `q` sent as an object
     (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -264,7 +292,8 @@ class GetKnowledgeHubRootNodesRequest(BaseModel):
     `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
     `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
     `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-    `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+    `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+    `PULL_REQUEST`,
     `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
     `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -292,6 +321,34 @@ class GetKnowledgeHubRootNodesRequest(BaseModel):
 
     """
 
+    author_ids: Annotated[
+        Optional[str],
+        pydantic.Field(alias="authorIds"),
+        FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
+    ] = None
+    r"""Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+    Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+    turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+    groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+    exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+    with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+    """
+
+    modifier_ids: Annotated[
+        Optional[str],
+        pydantic.Field(alias="modifierIds"),
+        FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
+    ] = None
+    r"""Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+    modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+    flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+    have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+    nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+    `GET /search/people?role=editor`.
+
+    """
+
     indexing_status: Annotated[
         Optional[str],
         pydantic.Field(alias="indexingStatus"),
@@ -315,8 +372,8 @@ class GetKnowledgeHubRootNodesRequest(BaseModel):
     Both bounds are optional (you may send just `gte:...` or just
     `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
     `gte` must be less than or equal to `lte` when both are present;
-    a bound that is not a whole number, is out of range, or an inverted
-    range is answered `400`. A value with no `gte:`/`lte:` part is ignored.
+    a bound that is not a whole number, is out of range, an inverted
+    range, or a part without `gte:` or `lte:` is answered `400`.
 
     """
 
@@ -336,7 +393,8 @@ class GetKnowledgeHubRootNodesRequest(BaseModel):
     r"""File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
     Both bounds are optional. Values must be non-negative and at most
     1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-    when both are present.
+    when both are present. Anything else, also a part without `gte:`
+    or `lte:`, is answered `400`.
 
     """
 
@@ -361,7 +419,7 @@ class GetKnowledgeHubRootNodesRequest(BaseModel):
     An unknown value is answered `400` (\"Invalid include value(s): ...\").
     Maximum 100 items.
 
-    Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+    Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
     """
 
@@ -380,6 +438,8 @@ class GetKnowledgeHubRootNodesRequest(BaseModel):
                 "recordTypes",
                 "origins",
                 "connectorIds",
+                "authorIds",
+                "modifierIds",
                 "indexingStatus",
                 "createdAt",
                 "updatedAt",

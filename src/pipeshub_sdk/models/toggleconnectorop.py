@@ -36,22 +36,32 @@ class ToggleConnectorRequest(BaseModel):
 
 
 class ToggleConnectorResponseTypedDict(TypedDict):
-    r"""Flipped"""
+    r"""The connector is in the requested state"""
 
     success: bool
+    enabled: NotRequired[bool]
+    r"""The state sync or agent use is in now"""
+    changed: NotRequired[bool]
+    r"""False when the connector was already in the requested state"""
     message: NotRequired[str]
 
 
 class ToggleConnectorResponse(BaseModel):
-    r"""Flipped"""
+    r"""The connector is in the requested state"""
 
     success: bool
+
+    enabled: Optional[bool] = None
+    r"""The state sync or agent use is in now"""
+
+    changed: Optional[bool] = None
+    r"""False when the connector was already in the requested state"""
 
     message: Optional[str] = None
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["message"])
+        optional_fields = set(["enabled", "changed", "message"])
         serialized = handler(self)
         m = {}
 

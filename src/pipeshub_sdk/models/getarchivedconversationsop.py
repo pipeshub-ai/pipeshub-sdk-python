@@ -61,9 +61,11 @@ class GetArchivedConversationsRequestTypedDict(TypedDict):
     sort_order: NotRequired[GetArchivedConversationsQueryParamSortOrder]
     r"""Sort direction"""
     search: NotRequired[str]
-    r"""Case-insensitive substring match against title and message content
-    (max 1000 chars). A value holding markup is refused by the
-    controller with `400 HTTP_BAD_REQUEST`.
+    r"""Case-insensitive substring match (max 1000 chars) against the title,
+    and against message content only in the caller's own conversations:
+    their own questions and answers, never tool output. A conversation
+    shared with the caller matches by title alone. A value holding
+    markup is refused by the controller with `400 HTTP_BAD_REQUEST`.
 
     """
     shared: NotRequired[GetArchivedConversationsSharedEnum]
@@ -84,7 +86,10 @@ class GetArchivedConversationsRequestTypedDict(TypedDict):
 
     """
     conversation_id: NotRequired[str]
-    r"""Restrict results to a single conversation by identifier"""
+    r"""Restrict results to a single conversation by identifier. With `search`, that
+    conversation is listed when it matches.
+
+    """
 
 
 class GetArchivedConversationsRequest(BaseModel):
@@ -123,9 +128,11 @@ class GetArchivedConversationsRequest(BaseModel):
         Optional[str],
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Case-insensitive substring match against title and message content
-    (max 1000 chars). A value holding markup is refused by the
-    controller with `400 HTTP_BAD_REQUEST`.
+    r"""Case-insensitive substring match (max 1000 chars) against the title,
+    and against message content only in the caller's own conversations:
+    their own questions and answers, never tool output. A conversation
+    shared with the caller matches by title alone. A value holding
+    markup is refused by the controller with `400 HTTP_BAD_REQUEST`.
 
     """
 
@@ -165,7 +172,10 @@ class GetArchivedConversationsRequest(BaseModel):
         pydantic.Field(alias="conversationId"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Restrict results to a single conversation by identifier"""
+    r"""Restrict results to a single conversation by identifier. With `search`, that
+    conversation is listed when it matches.
+
+    """
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
@@ -396,6 +406,21 @@ their entry in `sharedWith`, or `read` by default.
 """
 
 
+GetArchivedConversationsConversationRole = Union[
+    Literal[
+        "owner",
+        "collaborator",
+        "viewer",
+    ],
+    UnrecognizedStr,
+]
+r"""Computed per request. The requester's role: `owner`; a `write`
+share is `collaborator`, a `read` share (or no share, such as a
+project member) is `viewer`.
+
+"""
+
+
 GetArchivedConversationsProjectVisibility = Union[
     Literal[
         "private",
@@ -471,6 +496,8 @@ class GetArchivedConversationsConversationTypedDict(TypedDict):
     r"""Errors recorded against this conversation (e.g. failed message generations)."""
     metadata: NotRequired[Dict[str, Any]]
     r"""Free-form metadata attached to the conversation."""
+    rev: NotRequired[int]
+    r"""The conversation's change counter; it goes up each time the conversation changes."""
     last_activity_at: NotRequired[int]
     r"""Unix timestamp of last activity"""
     created_at: NotRequired[datetime]
@@ -485,6 +512,12 @@ class GetArchivedConversationsConversationTypedDict(TypedDict):
     their entry in `sharedWith`, or `read` by default.
 
     """
+    role: NotRequired[GetArchivedConversationsConversationRole]
+    r"""Computed per request. The requester's role: `owner`; a `write`
+    share is `collaborator`, a `read` share (or no share, such as a
+    project member) is `viewer`.
+
+    """
     project_id: NotRequired[Nullable[str]]
     r"""The project this conversation is linked to, if any. Set via
     `PUT /conversations/{conversationId}/project` or at creation
@@ -496,6 +529,12 @@ class GetArchivedConversationsConversationTypedDict(TypedDict):
     keeps the conversation visible to its owner only; `project`
     exposes it to every member of the linked project. See
     `PATCH /conversations/{conversationId}/project-visibility`.
+
+    """
+    durable: NotRequired[bool]
+    r"""The conversation runs on the durable agent harness (returned by
+    the conversation detail reads). A client reads which harness the
+    chat is on from this, not from its latest answer.
 
     """
     shared_by: NotRequired[ConversationSharedByTypedDict]
@@ -600,6 +639,9 @@ class GetArchivedConversationsConversation(BaseModel):
     metadata: Optional[Dict[str, Any]] = None
     r"""Free-form metadata attached to the conversation."""
 
+    rev: Optional[int] = None
+    r"""The conversation's change counter; it goes up each time the conversation changes."""
+
     last_activity_at: Annotated[
         Optional[int], pydantic.Field(alias="lastActivityAt")
     ] = None
@@ -624,6 +666,13 @@ class GetArchivedConversationsConversation(BaseModel):
 
     """
 
+    role: Optional[GetArchivedConversationsConversationRole] = None
+    r"""Computed per request. The requester's role: `owner`; a `write`
+    share is `collaborator`, a `read` share (or no share, such as a
+    project member) is `viewer`.
+
+    """
+
     project_id: Annotated[OptionalNullable[str], pydantic.Field(alias="projectId")] = (
         UNSET
     )
@@ -641,6 +690,13 @@ class GetArchivedConversationsConversation(BaseModel):
     keeps the conversation visible to its owner only; `project`
     exposes it to every member of the linked project. See
     `PATCH /conversations/{conversationId}/project-visibility`.
+
+    """
+
+    durable: Optional[bool] = None
+    r"""The conversation runs on the durable agent harness (returned by
+    the conversation detail reads). A client reads which harness the
+    chat is on from this, not from its latest answer.
 
     """
 
@@ -688,13 +744,16 @@ class GetArchivedConversationsConversation(BaseModel):
                 "deletedBy",
                 "conversationErrors",
                 "metadata",
+                "rev",
                 "lastActivityAt",
                 "createdAt",
                 "updatedAt",
                 "isOwner",
                 "accessLevel",
+                "role",
                 "projectId",
                 "projectVisibility",
+                "durable",
                 "sharedBy",
                 "agentKey",
                 "__v",

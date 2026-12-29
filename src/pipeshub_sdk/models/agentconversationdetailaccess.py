@@ -17,9 +17,20 @@ AgentConversationDetailAccessAccessLevel = Union[
 ]
 
 
+AgentConversationDetailAccessRole = Union[
+    Literal[
+        "owner",
+        "collaborator",
+        "viewer",
+    ],
+    UnrecognizedStr,
+]
+
+
 class AgentConversationDetailAccessTypedDict(TypedDict):
     is_owner: NotRequired[bool]
     access_level: NotRequired[AgentConversationDetailAccessAccessLevel]
+    role: NotRequired[AgentConversationDetailAccessRole]
 
 
 class AgentConversationDetailAccess(BaseModel):
@@ -30,9 +41,11 @@ class AgentConversationDetailAccess(BaseModel):
         pydantic.Field(alias="accessLevel"),
     ] = None
 
+    role: Optional[AgentConversationDetailAccessRole] = None
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["isOwner", "accessLevel"])
+        optional_fields = set(["isOwner", "accessLevel", "role"])
         serialized = handler(self)
         m = {}
 

@@ -4,13 +4,27 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import httpx
 from pipeshub_sdk.errors import PipeshubError
-from pipeshub_sdk.models import errorresponse as models_errorresponse
+from pipeshub_sdk.models import (
+    accessnotices as models_accessnotices,
+    errorresponse as models_errorresponse,
+)
 from pipeshub_sdk.types import BaseModel
-from typing import Optional
+import pydantic
+from typing import List, Optional
+from typing_extensions import Annotated
 
 
 class ErrorResponseData(BaseModel):
     error: models_errorresponse.ErrorResponseError
+    access_notices: Annotated[
+        Optional[List[models_accessnotices.AccessNotices]],
+        pydantic.Field(alias="accessNotices"),
+    ] = None
+    r"""Present only when a source the caller can reach is syncing or updating permissions, or the check of what the
+    caller may read could not be made, so results may be incomplete. Codes only; the client words them. A notice
+    names only a connector the caller can already see, never a record, container or person.
+
+    """
 
 
 @dataclass(unsafe_hash=True)

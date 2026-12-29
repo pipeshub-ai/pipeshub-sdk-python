@@ -14,6 +14,12 @@ class TestConnectorConnectionRequestBodyTypedDict(TypedDict):
 
     auth: Dict[str, Any]
     r"""Auth values, keyed by the fields of the connector's auth schema"""
+    auth_type: NotRequired[str]
+    r"""The auth type the form was filled for, when the connector offers several
+    (for example `KEY_PAIR` for Snowflake); `auth` then holds only that type's fields.
+    When editing an instance, its saved auth type is kept.
+
+    """
     connector_id: NotRequired[str]
     r"""Instance being edited; its saved auth values fill in fields left out.
     A secret sent as `••••••••` (the mask the config routes return) keeps the
@@ -28,6 +34,13 @@ class TestConnectorConnectionRequestBody(BaseModel):
     auth: Dict[str, Any]
     r"""Auth values, keyed by the fields of the connector's auth schema"""
 
+    auth_type: Annotated[Optional[str], pydantic.Field(alias="authType")] = None
+    r"""The auth type the form was filled for, when the connector offers several
+    (for example `KEY_PAIR` for Snowflake); `auth` then holds only that type's fields.
+    When editing an instance, its saved auth type is kept.
+
+    """
+
     connector_id: Annotated[Optional[str], pydantic.Field(alias="connectorId")] = None
     r"""Instance being edited; its saved auth values fill in fields left out.
     A secret sent as `••••••••` (the mask the config routes return) keeps the
@@ -37,7 +50,7 @@ class TestConnectorConnectionRequestBody(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["connectorId"])
+        optional_fields = set(["authType", "connectorId"])
         serialized = handler(self)
         m = {}
 
@@ -83,7 +96,7 @@ class TestConnectorConnectionRequest(BaseModel):
 
 
 class TestConnectorConnectionResponseTypedDict(TypedDict):
-    r"""Check ran; see <code>success</code>"""
+    r"""Check ran; see `success`"""
 
     __test__ = False  # pyright: ignore[reportGeneralTypeIssues]
 
@@ -94,7 +107,7 @@ class TestConnectorConnectionResponseTypedDict(TypedDict):
 
 
 class TestConnectorConnectionResponse(BaseModel):
-    r"""Check ran; see <code>success</code>"""
+    r"""Check ran; see `success`"""
 
     __test__ = False
 

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 from .refreshtokenuser import RefreshTokenUser, RefreshTokenUserTypedDict
-from pipeshub_sdk.types import BaseModel
+from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
 import pydantic
-from typing_extensions import Annotated, TypedDict
+from pydantic import model_serializer
+from typing import Optional
+from typing_extensions import Annotated, NotRequired, TypedDict
 
 
 class RefreshTokenResponseTypedDict(TypedDict):
@@ -14,6 +16,15 @@ class RefreshTokenResponseTypedDict(TypedDict):
     r"""User record returned with a refreshed access token"""
     access_token: str
     r"""New JWT access token (24 hour default expiry, configurable via ACCESS_TOKEN_EXPIRY)"""
+    refresh_token: NotRequired[str]
+    r"""The refresh token that replaces the one sent, for a client that sent it as a bearer token without
+    `x-pipeshub-session: cookie` (the desktop app, scripts) when the refresh rotates. Keep it in place of
+    the old one: the old one stops working a minute after this answer, and presenting it after that ends
+    the session. Absent when the session travels in the cookie (the cookie is replaced instead), and on
+    the compatibility profile when the client did not send `x-pipeshub-refresh-rotation` (the token sent
+    is kept).
+
+    """
 
 
 class RefreshTokenResponse(BaseModel):
@@ -24,6 +35,32 @@ class RefreshTokenResponse(BaseModel):
 
     access_token: Annotated[str, pydantic.Field(alias="accessToken")]
     r"""New JWT access token (24 hour default expiry, configurable via ACCESS_TOKEN_EXPIRY)"""
+
+    refresh_token: Annotated[Optional[str], pydantic.Field(alias="refreshToken")] = None
+    r"""The refresh token that replaces the one sent, for a client that sent it as a bearer token without
+    `x-pipeshub-session: cookie` (the desktop app, scripts) when the refresh rotates. Keep it in place of
+    the old one: the old one stops working a minute after this answer, and presenting it after that ends
+    the session. Absent when the session travels in the cookie (the cookie is replaced instead), and on
+    the compatibility profile when the client did not send `x-pipeshub-refresh-rotation` (the token sent
+    is kept).
+
+    """
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["refreshToken"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
 
 
 try:

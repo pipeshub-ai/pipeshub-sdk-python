@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 from .agentcapabilities import AgentCapabilities, AgentCapabilitiesTypedDict
-from .appliedfilters import AppliedFilters, AppliedFiltersTypedDict
-from .chatattachmentref import ChatAttachmentRef, ChatAttachmentRefTypedDict
+from .appliedfilters import AppliedFiltersInput, AppliedFiltersInputTypedDict
+from .chatattachmentref import ChatAttachmentRefInput, ChatAttachmentRefInputTypedDict
 from .filters import Filters, FiltersTypedDict
 from .toolapprovalanswer import ToolApprovalAnswer, ToolApprovalAnswerTypedDict
 from datetime import datetime
-from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
+from pipeshub_sdk.types import (
+    BaseModel,
+    Nullable,
+    OptionalNullable,
+    UNSET,
+    UNSET_SENTINEL,
+)
 import pydantic
 from pydantic import model_serializer
 from typing import List, Literal, Optional
@@ -64,6 +70,13 @@ CreateConversationRequestKeywordSearchBudget = Literal[
 r"""How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full."""
 
 
+CreateConversationRequestCodeVectorScope = Literal[
+    "units",
+    "summary",
+]
+r"""Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh."""
+
+
 CreateConversationRequestReasoningEffort = Literal[
     "none",
     "low",
@@ -106,13 +119,29 @@ class CreateConversationRequestTypedDict(TypedDict):
     Supports natural language queries of any complexity.
 
     """
-    record_ids: NotRequired[List[str]]
-    r"""Limit the AI's knowledge scope to specific records/documents.
-    When provided, only these records will be searched for context.
+    no_sources: NotRequired[bool]
+    r"""Inside a project: the caller turned every one of the project's
+    sources off. Empty `filters` then search only the project's own
+    uploaded files instead of its whole scope. Left out, empty
+    `filters` in a project mean the whole project. When the project
+    can't be loaded for the turn, as after the caller lost access to
+    it, no source is searched. Ignored outside a project, unless
+    `appliedFilters.narrowed` is `true`: that question comes from a
+    project the chat has left since, and no source is searched.
 
     """
-    filters: NotRequired[FiltersTypedDict]
-    r"""What retrieval is narrowed to for a turn: whole apps, and selections below app
+    record_ids: NotRequired[List[str]]
+    r"""Record ids (UUIDs) to limit this turn to, with everything under
+    them. The same as listing them in `filters.records`; both lists
+    are merged.
+
+    """
+    filters: NotRequired[Nullable[FiltersTypedDict]]
+    r"""`null`, for `filters` or for any source list in it, means not given: the request runs as
+    if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+    An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+    What retrieval is narrowed to for a turn: whole apps, and selections below app
     level (record groups, folders, records). The keys are a union. For **org assistant**
     chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
     or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -124,9 +153,10 @@ class CreateConversationRequestTypedDict(TypedDict):
     them. A selected node that does not exist or that the caller cannot read contributes
     nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
     for that; a chat turn is not failed, its search simply finds nothing.
-    At most 200 ids may be sent in one request, counted across all keys, and every id must
-    be a valid UUID. A key this schema does not list is refused with 400; the message names
-    the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+    At most 200 ids may be sent in one request, counted across the id lists above (`people`
+    has its own limits and does not count), and every id in the lists above must be a valid UUID.
+    A key this schema does not list is refused with 400; the message names the key and lists
+    the allowed ones. A value of the wrong type is refused with 400 too.
 
     A selection that covers more than the configured number of nodes (50,000 by default),
     or that touches a source still being prepared for folder-level search, is refused:
@@ -136,13 +166,22 @@ class CreateConversationRequestTypedDict(TypedDict):
     says what to change. No model call is made for such a turn.
 
     """
-    applied_filters: NotRequired[AppliedFiltersTypedDict]
-    r"""Rich filter state selected by the user, used for display and persistence only.
+    applied_filters: NotRequired[AppliedFiltersInputTypedDict]
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
     This mirrors the active selection shown in the UI and is distinct from the
     machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
 
     """
-    attachments: NotRequired[List[ChatAttachmentRefTypedDict]]
+    attachments: NotRequired[List[ChatAttachmentRefInputTypedDict]]
     r"""Uploaded chat attachments to associate with this conversation turn (see
     `POST /conversations/attachments/upload`).
 
@@ -156,7 +195,8 @@ class CreateConversationRequestTypedDict(TypedDict):
     meaningful when creating a conversation.
     An OAuth token or PAT also needs `project:read`. An archived
     project answers `409`; a project the caller cannot see, `404`,
-    before any stream opens.
+    before any stream opens. Refused with `400` on the stream route
+    when `temporary` is `true`.
 
     """
     project_visibility: NotRequired[CreateConversationRequestProjectVisibility]
@@ -203,9 +243,13 @@ class CreateConversationRequestTypedDict(TypedDict):
     tools: NotRequired[List[str]]
     r"""Optional list of tool identifiers (fully-qualified action names such as
     \"jira.create_issue\") that the AI agent is permitted to invoke for this
-    request. When omitted the agent may use any configured tool. Applicable
-    only when `chatMode` is `agent`. Web search is not governed by this
-    list; `agentCapabilities.webSearch` turns it on or off.
+    request. When omitted the agent may use any configured tool; an empty
+    list leaves out all of them. A chat in a project never gets more than
+    the project's own tools. Applicable only when `chatMode` is `agent`.
+    Web search is not governed by this list;
+    `agentCapabilities.webSearch` turns it on or off.
+    `agentCapabilities.actions` set to `false` leaves out every toolset
+    and MCP tool, whatever this list names.
 
     """
     protocol: NotRequired[CreateConversationRequestProtocol]
@@ -224,24 +268,80 @@ class CreateConversationRequestTypedDict(TypedDict):
 
     """
     include_retrieval_context: NotRequired[bool]
-    r"""Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer."""
+    r"""Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames."""
     keyword_search_budget: NotRequired[CreateConversationRequestKeywordSearchBudget]
     r"""How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full."""
+    created_after: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    created_before: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    modified_after: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    modified_before: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    code_vector_scope: NotRequired[CreateConversationRequestCodeVectorScope]
+    r"""Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh."""
     tool_approval: NotRequired[ToolApprovalAnswerTypedDict]
     r"""The person's answer to a tool approval card. The web app sends it with the query
     `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
     stopped on the card: the saved call runs (when allowed) and its result answers the call
     the model made, in the same reply. The call is the one saved server-side when the card was
-    shown (answerable for 15 minutes, settled once, bound to the asking user and
+    shown (answerable for 60 minutes, settled once, bound to the asking user and
     conversation); only its id and the answer travel here. A reply that answered a card
     can't be regenerated.
 
     """
     run_id: NotRequired[str]
-    r"""Client-generated identifier for this run. Send it here to enable
+    r"""Client-generated identifier for this turn. Send it here to enable
     `POST /conversations/{conversationId}/cancel {runId}` while the
     stream is still generating. Optional — a caller that never sends
     one just can't cooperatively cancel the run.
+    It names the turn, not the run: when the durable harness serves
+    the turn the server names the run itself (the `runId` in the
+    stream's `conversation_created` and `RUN_STARTED` frames), and
+    either id stops it. The same request sent again with the same
+    `runId` is the same turn, not a second one: for an hour it is
+    refused with `409`, unless the durable harness
+    serves the turn. A request that was itself refused leaves its
+    `runId` free. It is scoped to the
+    caller: another user or org sending the same value gets a turn of
+    its own and can stop nothing of yours.
 
     """
     reasoning_effort: NotRequired[CreateConversationRequestReasoningEffort]
@@ -281,14 +381,31 @@ class CreateConversationRequest(BaseModel):
 
     """
 
-    record_ids: Annotated[Optional[List[str]], pydantic.Field(alias="recordIds")] = None
-    r"""Limit the AI's knowledge scope to specific records/documents.
-    When provided, only these records will be searched for context.
+    no_sources: Annotated[Optional[bool], pydantic.Field(alias="noSources")] = None
+    r"""Inside a project: the caller turned every one of the project's
+    sources off. Empty `filters` then search only the project's own
+    uploaded files instead of its whole scope. Left out, empty
+    `filters` in a project mean the whole project. When the project
+    can't be loaded for the turn, as after the caller lost access to
+    it, no source is searched. Ignored outside a project, unless
+    `appliedFilters.narrowed` is `true`: that question comes from a
+    project the chat has left since, and no source is searched.
 
     """
 
-    filters: Optional[Filters] = None
-    r"""What retrieval is narrowed to for a turn: whole apps, and selections below app
+    record_ids: Annotated[Optional[List[str]], pydantic.Field(alias="recordIds")] = None
+    r"""Record ids (UUIDs) to limit this turn to, with everything under
+    them. The same as listing them in `filters.records`; both lists
+    are merged.
+
+    """
+
+    filters: OptionalNullable[Filters] = UNSET
+    r"""`null`, for `filters` or for any source list in it, means not given: the request runs as
+    if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+    An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+    What retrieval is narrowed to for a turn: whole apps, and selections below app
     level (record groups, folders, records). The keys are a union. For **org assistant**
     chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
     or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -300,9 +417,10 @@ class CreateConversationRequest(BaseModel):
     them. A selected node that does not exist or that the caller cannot read contributes
     nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
     for that; a chat turn is not failed, its search simply finds nothing.
-    At most 200 ids may be sent in one request, counted across all keys, and every id must
-    be a valid UUID. A key this schema does not list is refused with 400; the message names
-    the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+    At most 200 ids may be sent in one request, counted across the id lists above (`people`
+    has its own limits and does not count), and every id in the lists above must be a valid UUID.
+    A key this schema does not list is refused with 400; the message names the key and lists
+    the allowed ones. A value of the wrong type is refused with 400 too.
 
     A selection that covers more than the configured number of nodes (50,000 by default),
     or that touches a source still being prepared for folder-level search, is refused:
@@ -314,15 +432,24 @@ class CreateConversationRequest(BaseModel):
     """
 
     applied_filters: Annotated[
-        Optional[AppliedFilters], pydantic.Field(alias="appliedFilters")
+        Optional[AppliedFiltersInput], pydantic.Field(alias="appliedFilters")
     ] = None
-    r"""Rich filter state selected by the user, used for display and persistence only.
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
     This mirrors the active selection shown in the UI and is distinct from the
     machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
 
     """
 
-    attachments: Optional[List[ChatAttachmentRef]] = None
+    attachments: Optional[List[ChatAttachmentRefInput]] = None
     r"""Uploaded chat attachments to associate with this conversation turn (see
     `POST /conversations/attachments/upload`).
 
@@ -337,7 +464,8 @@ class CreateConversationRequest(BaseModel):
     meaningful when creating a conversation.
     An OAuth token or PAT also needs `project:read`. An archived
     project answers `409`; a project the caller cannot see, `404`,
-    before any stream opens.
+    before any stream opens. Refused with `400` on the stream route
+    when `temporary` is `true`.
 
     """
 
@@ -401,9 +529,13 @@ class CreateConversationRequest(BaseModel):
     tools: Optional[List[str]] = None
     r"""Optional list of tool identifiers (fully-qualified action names such as
     \"jira.create_issue\") that the AI agent is permitted to invoke for this
-    request. When omitted the agent may use any configured tool. Applicable
-    only when `chatMode` is `agent`. Web search is not governed by this
-    list; `agentCapabilities.webSearch` turns it on or off.
+    request. When omitted the agent may use any configured tool; an empty
+    list leaves out all of them. A chat in a project never gets more than
+    the project's own tools. Applicable only when `chatMode` is `agent`.
+    Web search is not governed by this list;
+    `agentCapabilities.webSearch` turns it on or off.
+    `agentCapabilities.actions` set to `false` leaves out every toolset
+    and MCP tool, whatever this list names.
 
     """
 
@@ -429,13 +561,73 @@ class CreateConversationRequest(BaseModel):
     include_retrieval_context: Annotated[
         Optional[bool], pydantic.Field(alias="includeRetrievalContext")
     ] = False
-    r"""Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer."""
+    r"""Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames."""
 
     keyword_search_budget: Annotated[
         Optional[CreateConversationRequestKeywordSearchBudget],
         pydantic.Field(alias="keywordSearchBudget"),
     ] = None
     r"""How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full."""
+
+    created_after: Annotated[Optional[str], pydantic.Field(alias="createdAfter")] = None
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    created_before: Annotated[Optional[str], pydantic.Field(alias="createdBefore")] = (
+        None
+    )
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    modified_after: Annotated[Optional[str], pydantic.Field(alias="modifiedAfter")] = (
+        None
+    )
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    modified_before: Annotated[
+        Optional[str], pydantic.Field(alias="modifiedBefore")
+    ] = None
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    code_vector_scope: Annotated[
+        Optional[CreateConversationRequestCodeVectorScope],
+        pydantic.Field(alias="codeVectorScope"),
+    ] = None
+    r"""Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh."""
 
     tool_approval: Annotated[
         Optional[ToolApprovalAnswer], pydantic.Field(alias="toolApproval")
@@ -444,17 +636,27 @@ class CreateConversationRequest(BaseModel):
     `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
     stopped on the card: the saved call runs (when allowed) and its result answers the call
     the model made, in the same reply. The call is the one saved server-side when the card was
-    shown (answerable for 15 minutes, settled once, bound to the asking user and
+    shown (answerable for 60 minutes, settled once, bound to the asking user and
     conversation); only its id and the answer travel here. A reply that answered a card
     can't be regenerated.
 
     """
 
     run_id: Annotated[Optional[str], pydantic.Field(alias="runId")] = None
-    r"""Client-generated identifier for this run. Send it here to enable
+    r"""Client-generated identifier for this turn. Send it here to enable
     `POST /conversations/{conversationId}/cancel {runId}` while the
     stream is still generating. Optional — a caller that never sends
     one just can't cooperatively cancel the run.
+    It names the turn, not the run: when the durable harness serves
+    the turn the server names the run itself (the `runId` in the
+    stream's `conversation_created` and `RUN_STARTED` frames), and
+    either id stops it. The same request sent again with the same
+    `runId` is the same turn, not a second one: for an hour it is
+    refused with `409`, unless the durable harness
+    serves the turn. A request that was itself refused leaves its
+    `runId` free. It is scoped to the
+    caller: another user or org sending the same value gets a turn of
+    its own and can stop nothing of yours.
 
     """
 
@@ -471,6 +673,7 @@ class CreateConversationRequest(BaseModel):
     def serialize_model(self, handler):
         optional_fields = set(
             [
+                "noSources",
                 "recordIds",
                 "filters",
                 "appliedFilters",
@@ -488,20 +691,34 @@ class CreateConversationRequest(BaseModel):
                 "agentCapabilities",
                 "includeRetrievalContext",
                 "keywordSearchBudget",
+                "createdAfter",
+                "createdBefore",
+                "modifiedAfter",
+                "modifiedBefore",
+                "codeVectorScope",
                 "toolApproval",
                 "runId",
                 "reasoningEffort",
             ]
         )
+        nullable_fields = set(["filters"])
         serialized = handler(self)
         m = {}
 
         for n, f in type(self).model_fields.items():
             k = f.alias or n
             val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
 
             if val != UNSET_SENTINEL:
-                if val is not None or k not in optional_fields:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
                     m[k] = val
 
         return m

@@ -10,17 +10,19 @@ from typing_extensions import Annotated, NotRequired, TypedDict
 
 class AppliedFilterNodeTypedDict(TypedDict):
     r"""A single filter node selected by the user (used for display/persistence of active
-    filters). The gateway refuses a node that lacks any of the four fields.
+    filters). Only `id` is required: a scope stored from a request's `filters` ids holds
+    the id alone, and such a node is accepted back on a later request. The web app sends
+    the display fields too.
 
     """
 
     id: str
     r"""Unique identifier of the filter node"""
-    name: str
+    name: NotRequired[str]
     r"""Display name of the filter node"""
-    node_type: str
+    node_type: NotRequired[str]
     r"""Type of the node (e.g. app, recordGroup, folder, record)"""
-    connector: str
+    connector: NotRequired[str]
     r"""Connector identifier associated with this node"""
     extension: NotRequired[str]
     r"""File extension of a record node, for its icon"""
@@ -28,24 +30,38 @@ class AppliedFilterNodeTypedDict(TypedDict):
     r"""MIME type of a record node, for its icon"""
     mentioned: NotRequired[bool]
     r"""True when the node was picked with an @ mention in the message"""
+    picked: NotRequired[bool]
+    r"""True when a node named with @ (`mentioned`) was also part of the chat's own selection, so a reopened chat
+    goes on with it, and `false` when it was named for that question alone. The MCP server's chat tool asks its
+    follow-ups with the picked ones. Absent on nodes that were not named and on older messages.
+
+    """
+    deleted: NotRequired[bool]
+    r"""True on the asker's own question when they can't open the source now: it is not accessible to them, or
+    does not exist. The two are not told apart. Never set in an agent's or a project's chat, nor when access
+    could not be checked. Ignored in a request.
+
+    """
 
 
 class AppliedFilterNode(BaseModel):
     r"""A single filter node selected by the user (used for display/persistence of active
-    filters). The gateway refuses a node that lacks any of the four fields.
+    filters). Only `id` is required: a scope stored from a request's `filters` ids holds
+    the id alone, and such a node is accepted back on a later request. The web app sends
+    the display fields too.
 
     """
 
     id: str
     r"""Unique identifier of the filter node"""
 
-    name: str
+    name: Optional[str] = None
     r"""Display name of the filter node"""
 
-    node_type: Annotated[str, pydantic.Field(alias="nodeType")]
+    node_type: Annotated[Optional[str], pydantic.Field(alias="nodeType")] = None
     r"""Type of the node (e.g. app, recordGroup, folder, record)"""
 
-    connector: str
+    connector: Optional[str] = None
     r"""Connector identifier associated with this node"""
 
     extension: Optional[str] = None
@@ -57,9 +73,34 @@ class AppliedFilterNode(BaseModel):
     mentioned: Optional[bool] = None
     r"""True when the node was picked with an @ mention in the message"""
 
+    picked: Optional[bool] = None
+    r"""True when a node named with @ (`mentioned`) was also part of the chat's own selection, so a reopened chat
+    goes on with it, and `false` when it was named for that question alone. The MCP server's chat tool asks its
+    follow-ups with the picked ones. Absent on nodes that were not named and on older messages.
+
+    """
+
+    deleted: Optional[bool] = None
+    r"""True on the asker's own question when they can't open the source now: it is not accessible to them, or
+    does not exist. The two are not told apart. Never set in an agent's or a project's chat, nor when access
+    could not be checked. Ignored in a request.
+
+    """
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["extension", "mimeType", "mentioned"])
+        optional_fields = set(
+            [
+                "name",
+                "nodeType",
+                "connector",
+                "extension",
+                "mimeType",
+                "mentioned",
+                "picked",
+                "deleted",
+            ]
+        )
         serialized = handler(self)
         m = {}
 

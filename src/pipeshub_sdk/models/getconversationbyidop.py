@@ -4,13 +4,25 @@ from __future__ import annotations
 from .appliedfilters import AppliedFilters, AppliedFiltersTypedDict
 from .chatattachmentref import ChatAttachmentRef, ChatAttachmentRefTypedDict
 from .citation import Citation, CitationTypedDict
+from .conversationfork import ConversationFork, ConversationForkTypedDict
+from .conversationforkorigin import (
+    ConversationForkOrigin,
+    ConversationForkOriginTypedDict,
+)
 from .conversationmodelinfo import ConversationModelInfo, ConversationModelInfoTypedDict
+from .conversationscheduleorigin import (
+    ConversationScheduleOrigin,
+    ConversationScheduleOriginTypedDict,
+)
 from .conversationsharedby import ConversationSharedBy, ConversationSharedByTypedDict
 from .followupquestion import FollowUpQuestion, FollowUpQuestionTypedDict
+from .hiddenanswer import HiddenAnswer, HiddenAnswerTypedDict
 from .messagefeedback import MessageFeedback, MessageFeedbackTypedDict
 from .messagepart import MessagePart, MessagePartTypedDict
 from .messagereasoningturn import MessageReasoningTurn, MessageReasoningTurnTypedDict
 from .messagetoolcall import MessageToolCall, MessageToolCallTypedDict
+from .runoutcome import RunOutcome, RunOutcomeTypedDict
+from .unavailabletool import UnavailableTool, UnavailableToolTypedDict
 from datetime import datetime
 from pipeshub_sdk.types import (
     BaseModel,
@@ -32,14 +44,26 @@ GetConversationByIDQueryParamSortBy = Literal[
     "messageType",
     "content",
 ]
-r"""Field to sort messages by"""
+r"""How the page's messages are ordered. `createdAt`, the default,
+keeps the order the messages are stored in, which is the order of
+the conversation. Their timestamps are not compared: in a private
+copy of a shared chat, the stand-in for another person's turn
+carries the time of the copy. `messageType` and `content` sort
+the page by that field.
+
+"""
 
 
 GetConversationByIDQueryParamSortOrder = Literal[
     "asc",
     "desc",
 ]
-r"""Sort direction"""
+r"""Accepted, and returned in the response's `filters`, but it does not
+change the order of the page: `createdAt` keeps the stored order
+whichever direction is asked for, and `messageType` and `content`
+sort ascending.
+
+"""
 
 
 GetConversationByIDSharedEnum = Literal[
@@ -83,9 +107,21 @@ class GetConversationByIDRequestTypedDict(TypedDict):
 
     """
     sort_by: NotRequired[GetConversationByIDQueryParamSortBy]
-    r"""Field to sort messages by"""
+    r"""How the page's messages are ordered. `createdAt`, the default,
+    keeps the order the messages are stored in, which is the order of
+    the conversation. Their timestamps are not compared: in a private
+    copy of a shared chat, the stand-in for another person's turn
+    carries the time of the copy. `messageType` and `content` sort
+    the page by that field.
+
+    """
     sort_order: NotRequired[GetConversationByIDQueryParamSortOrder]
-    r"""Sort direction"""
+    r"""Accepted, and returned in the response's `filters`, but it does not
+    change the order of the page: `createdAt` keeps the stored order
+    whichever direction is asked for, and `messageType` and `content`
+    sort ascending.
+
+    """
     search: NotRequired[str]
     r"""Case-insensitive match against the conversation's title and its
     messages' content. Applies to the conversation, not its messages:
@@ -158,14 +194,26 @@ class GetConversationByIDRequest(BaseModel):
         pydantic.Field(alias="sortBy"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = "createdAt"
-    r"""Field to sort messages by"""
+    r"""How the page's messages are ordered. `createdAt`, the default,
+    keeps the order the messages are stored in, which is the order of
+    the conversation. Their timestamps are not compared: in a private
+    copy of a shared chat, the stand-in for another person's turn
+    carries the time of the copy. `messageType` and `content` sort
+    the page by that field.
+
+    """
 
     sort_order: Annotated[
         Optional[GetConversationByIDQueryParamSortOrder],
         pydantic.Field(alias="sortOrder"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = "desc"
-    r"""Sort direction"""
+    r"""Accepted, and returned in the response's `filters`, but it does not
+    change the order of the page: `createdAt` keeps the stored order
+    whichever direction is asked for, and `messageType` and `content`
+    sort ascending.
+
+    """
 
     search: Annotated[
         Optional[str],
@@ -336,7 +384,7 @@ GetConversationByIDProjectVisibility = Union[
 r"""Who in the project sees the conversation. Absent when never set."""
 
 
-MessageMessageType2 = Union[
+GetConversationByIDMessageMessageType = Union[
     Literal[
         "user_query",
         "bot_response",
@@ -512,9 +560,37 @@ class GetConversationByIDMetadata(BaseModel):
         return m
 
 
+GetConversationByIDTruncatedBy = Union[
+    Literal[
+        "budget",
+        "turns",
+        "time",
+        "stall",
+        "provider",
+        "engine_error",
+        "secret_blocked",
+    ],
+    UnrecognizedStr,
+]
+r"""Set on an answer whose run was cut short (BUDGETEND) and answered from what it had gathered:
+the spending limit (`budget`), the turn limit (`turns`) or the working time (`time`) ran out,
+its steps repeated without progress (`stall`), a model provider stayed unavailable
+(`provider`), the coding engine ended on an error of its own (`engine_error`), or a model
+request was blocked because it looked like it carried a secret (`secret_blocked`). The web
+app and the Slack bot show a notice with the answer.
+
+"""
+
+
+GetConversationByIDAnswerMatchType = Literal["Capability Card",]
+r"""Present only on an answer produced by an extension instead of the model. It is not a search answer, so clients should not show confidence or sources for it.
+
+"""
+
+
 class GetConversationByIDMessageTypedDict(TypedDict):
     id: NotRequired[str]
-    message_type: NotRequired[MessageMessageType2]
+    message_type: NotRequired[GetConversationByIDMessageMessageType]
     content: NotRequired[str]
     content_format: NotRequired[GetConversationByIDContentFormat]
     confidence: NotRequired[Nullable[GetConversationByIDConfidence]]
@@ -532,9 +608,18 @@ class GetConversationByIDMessageTypedDict(TypedDict):
     model_info: NotRequired[ConversationModelInfoTypedDict]
     r"""AI model configuration recorded against a conversation or message."""
     applied_filters: NotRequired[AppliedFiltersTypedDict]
-    r"""Rich filter state selected by the user, used for display and persistence only.
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
     This mirrors the active selection shown in the UI and is distinct from the
     machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
 
     """
     attachments: NotRequired[List[ChatAttachmentRefTypedDict]]
@@ -548,16 +633,118 @@ class GetConversationByIDMessageTypedDict(TypedDict):
     r"""Persisted chain-of-thought for this turn."""
     parts: NotRequired[List[MessagePartTypedDict]]
     r"""Ordered agent-activity transcript for this turn."""
+    unavailable_tools: NotRequired[List[UnavailableToolTypedDict]]
+    r"""Tools the agent has that the requester could not use on this turn
+    (not set up, not signed in, or removed) and the answer needed: its
+    run called their stubs. Absent when there were none.
+
+    """
     metadata: NotRequired[GetConversationByIDMetadataTypedDict]
     created_at: NotRequired[datetime]
     updated_at: NotRequired[datetime]
+    run_id: NotRequired[str]
+    r"""The run that wrote this answer (UX5), so the activity panel finds
+    the run after a reload; on a question, the run that answers it, so
+    its asker can still stop it after a reload. Always a run of this
+    conversation; absent on copied messages and, in a shared chat, on
+    another person's messages.
+
+    """
+    error_code: NotRequired[str]
+    r"""Present only on an `error` message: the machine code of why the answer failed. When the AI service refused with a code (an upper-case code such as `AI_MODE_AGENTS_OFF` or `AI_MODE_PLACEMENT_REFUSED`), the same request gets the same refusal, so clients should not offer to try again; `content` says what to do instead.
+
+    A model call that failed has a lower-case code, among them:
+    - `model_timeout` / `model_timeout_cpu`: the model did not start answering in time.
+    - `answer_cut_off` / `answer_cut_off_cpu`: the model stopped mid-answer. `content` is the part it had written, not an error sentence; show it as cut off, never as a complete answer. The conversation's `failReason` holds a fixed sentence, never this text.
+    - `model_busy` / `model_busy_cpu`: every slot of the local model stayed busy past the call's time limit.
+    - `model_unreachable`: the connection to the model's server never opened.
+    The `_cpu` forms are the same failures in the Private CPU mode, which is meant for evaluation; their wording points at a GPU deployment. Trying again can help with any of these.
+
+    """
+    truncated_by: NotRequired[GetConversationByIDTruncatedBy]
+    r"""Set on an answer whose run was cut short (BUDGETEND) and answered from what it had gathered:
+    the spending limit (`budget`), the turn limit (`turns`) or the working time (`time`) ran out,
+    its steps repeated without progress (`stall`), a model provider stayed unavailable
+    (`provider`), the coding engine ended on an error of its own (`engine_error`), or a model
+    request was blocked because it looked like it carried a secret (`secret_blocked`). The web
+    app and the Slack bot show a notice with the answer.
+
+    """
+    author_user_id: NotRequired[str]
+    r"""On a question: the caller's own user id, when they asked it. Absent on
+    another person's question.
+
+    """
+    requested_by: NotRequired[str]
+    r"""On an answer, error or tool turn: the caller's own user id, when they
+    asked for it. Absent on a turn another person asked for.
+
+    """
+    in_reply_to: NotRequired[str]
+    r"""The `_id` of the question this turn answers."""
+    label_ver: NotRequired[str]
+    r"""Opaque version of an answer's or error's stored text. It changes when
+    the text does; compare it for equality only.
+
+    """
+    answer_hidden: NotRequired[HiddenAnswerTypedDict]
+    r"""Present on an assistant message whose answer is withheld from the reader,
+    and on the `tool_call` rows of that answer's turn.
+    An answer is shown only while its reader can read every record it used
+    (citations, attachments, reference data, applied filters). If any one is
+    out of reach, the whole answer is replaced: `content` carries a short
+    notice, and citations, attachments, reference data, follow-up questions,
+    reasoning, tools and parts are empty. The user's own question is kept.
+    Ask the question again to get an answer built from what the reader can
+    read now.
+
+    A token limited to some knowledge is held closer: an answer it did not
+    ask for with that same limit is judged by every record its run read,
+    cited or not, and one that names no source is withheld.
+
+    """
+    activity_withheld: NotRequired[bool]
+    r"""On another person's answer: true when its reasoning, tool steps or
+    tool results were left out of this view. Only its asker sees them.
+    Absent when there were none, and on the asker's own answers.
+
+    """
+    foreign_turn: NotRequired[bool]
+    r"""Set on a conversation continued privately: this message stands for
+    another participant's turn, whose content was not copied.
+
+    """
+    answer_match_type: NotRequired[GetConversationByIDAnswerMatchType]
+    r"""Present only on an answer produced by an extension instead of the model. It is not a search answer, so clients should not show confidence or sources for it.
+
+    """
+    copied: NotRequired[bool]
+    r"""Set on a message a fork copied from another conversation (either
+    fork route). Its saved steps (`parts`) are kept, but it names none
+    of the original's runs: their timeline, follow-ups and activity are
+    read only through the conversation they ran in.
+
+    """
+    sender_id: NotRequired[str]
+    r"""Who sent the turn, when it was not the conversation's owner: a
+    collaborator's question, and the answer their run wrote. Absent on
+    the owner's turns. The owner reads such an answer's citations and
+    artifacts as checked against their own access.
+
+    """
+    run_outcome: NotRequired[RunOutcomeTypedDict]
+    r"""How the run that wrote this answer ended. Set on an answer from a durable run; absent on
+    older answers.
+
+    """
 
 
 class GetConversationByIDMessage(BaseModel):
     id: Annotated[Optional[str], pydantic.Field(alias="_id")] = None
 
     message_type: Annotated[
-        Optional[MessageMessageType2], pydantic.Field(alias="messageType")
+        Optional[GetConversationByIDMessageMessageType],
+        pydantic.Field(alias="messageType"),
     ] = None
 
     content: Optional[str] = None
@@ -597,9 +784,18 @@ class GetConversationByIDMessage(BaseModel):
     applied_filters: Annotated[
         Optional[AppliedFilters], pydantic.Field(alias="appliedFilters")
     ] = None
-    r"""Rich filter state selected by the user, used for display and persistence only.
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
     This mirrors the active selection shown in the UI and is distinct from the
     machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
 
     """
 
@@ -618,11 +814,142 @@ class GetConversationByIDMessage(BaseModel):
     parts: Optional[List[MessagePart]] = None
     r"""Ordered agent-activity transcript for this turn."""
 
+    unavailable_tools: Annotated[
+        Optional[List[UnavailableTool]], pydantic.Field(alias="unavailableTools")
+    ] = None
+    r"""Tools the agent has that the requester could not use on this turn
+    (not set up, not signed in, or removed) and the answer needed: its
+    run called their stubs. Absent when there were none.
+
+    """
+
     metadata: Optional[GetConversationByIDMetadata] = None
 
     created_at: Annotated[Optional[datetime], pydantic.Field(alias="createdAt")] = None
 
     updated_at: Annotated[Optional[datetime], pydantic.Field(alias="updatedAt")] = None
+
+    run_id: Annotated[Optional[str], pydantic.Field(alias="runId")] = None
+    r"""The run that wrote this answer (UX5), so the activity panel finds
+    the run after a reload; on a question, the run that answers it, so
+    its asker can still stop it after a reload. Always a run of this
+    conversation; absent on copied messages and, in a shared chat, on
+    another person's messages.
+
+    """
+
+    error_code: Annotated[Optional[str], pydantic.Field(alias="errorCode")] = None
+    r"""Present only on an `error` message: the machine code of why the answer failed. When the AI service refused with a code (an upper-case code such as `AI_MODE_AGENTS_OFF` or `AI_MODE_PLACEMENT_REFUSED`), the same request gets the same refusal, so clients should not offer to try again; `content` says what to do instead.
+
+    A model call that failed has a lower-case code, among them:
+    - `model_timeout` / `model_timeout_cpu`: the model did not start answering in time.
+    - `answer_cut_off` / `answer_cut_off_cpu`: the model stopped mid-answer. `content` is the part it had written, not an error sentence; show it as cut off, never as a complete answer. The conversation's `failReason` holds a fixed sentence, never this text.
+    - `model_busy` / `model_busy_cpu`: every slot of the local model stayed busy past the call's time limit.
+    - `model_unreachable`: the connection to the model's server never opened.
+    The `_cpu` forms are the same failures in the Private CPU mode, which is meant for evaluation; their wording points at a GPU deployment. Trying again can help with any of these.
+
+    """
+
+    truncated_by: Annotated[
+        Optional[GetConversationByIDTruncatedBy], pydantic.Field(alias="truncatedBy")
+    ] = None
+    r"""Set on an answer whose run was cut short (BUDGETEND) and answered from what it had gathered:
+    the spending limit (`budget`), the turn limit (`turns`) or the working time (`time`) ran out,
+    its steps repeated without progress (`stall`), a model provider stayed unavailable
+    (`provider`), the coding engine ended on an error of its own (`engine_error`), or a model
+    request was blocked because it looked like it carried a secret (`secret_blocked`). The web
+    app and the Slack bot show a notice with the answer.
+
+    """
+
+    author_user_id: Annotated[Optional[str], pydantic.Field(alias="authorUserId")] = (
+        None
+    )
+    r"""On a question: the caller's own user id, when they asked it. Absent on
+    another person's question.
+
+    """
+
+    requested_by: Annotated[Optional[str], pydantic.Field(alias="requestedBy")] = None
+    r"""On an answer, error or tool turn: the caller's own user id, when they
+    asked for it. Absent on a turn another person asked for.
+
+    """
+
+    in_reply_to: Annotated[Optional[str], pydantic.Field(alias="inReplyTo")] = None
+    r"""The `_id` of the question this turn answers."""
+
+    label_ver: Annotated[Optional[str], pydantic.Field(alias="labelVer")] = None
+    r"""Opaque version of an answer's or error's stored text. It changes when
+    the text does; compare it for equality only.
+
+    """
+
+    answer_hidden: Annotated[
+        Optional[HiddenAnswer], pydantic.Field(alias="answerHidden")
+    ] = None
+    r"""Present on an assistant message whose answer is withheld from the reader,
+    and on the `tool_call` rows of that answer's turn.
+    An answer is shown only while its reader can read every record it used
+    (citations, attachments, reference data, applied filters). If any one is
+    out of reach, the whole answer is replaced: `content` carries a short
+    notice, and citations, attachments, reference data, follow-up questions,
+    reasoning, tools and parts are empty. The user's own question is kept.
+    Ask the question again to get an answer built from what the reader can
+    read now.
+
+    A token limited to some knowledge is held closer: an answer it did not
+    ask for with that same limit is judged by every record its run read,
+    cited or not, and one that names no source is withheld.
+
+    """
+
+    activity_withheld: Annotated[
+        Optional[bool], pydantic.Field(alias="activityWithheld")
+    ] = None
+    r"""On another person's answer: true when its reasoning, tool steps or
+    tool results were left out of this view. Only its asker sees them.
+    Absent when there were none, and on the asker's own answers.
+
+    """
+
+    foreign_turn: Annotated[Optional[bool], pydantic.Field(alias="foreignTurn")] = None
+    r"""Set on a conversation continued privately: this message stands for
+    another participant's turn, whose content was not copied.
+
+    """
+
+    answer_match_type: Annotated[
+        Optional[GetConversationByIDAnswerMatchType],
+        pydantic.Field(alias="answerMatchType"),
+    ] = None
+    r"""Present only on an answer produced by an extension instead of the model. It is not a search answer, so clients should not show confidence or sources for it.
+
+    """
+
+    copied: Optional[bool] = None
+    r"""Set on a message a fork copied from another conversation (either
+    fork route). Its saved steps (`parts`) are kept, but it names none
+    of the original's runs: their timeline, follow-ups and activity are
+    read only through the conversation they ran in.
+
+    """
+
+    sender_id: Annotated[Optional[str], pydantic.Field(alias="senderId")] = None
+    r"""Who sent the turn, when it was not the conversation's owner: a
+    collaborator's question, and the answer their run wrote. Absent on
+    the owner's turns. The owner reads such an answer's citations and
+    artifacts as checked against their own access.
+
+    """
+
+    run_outcome: Annotated[Optional[RunOutcome], pydantic.Field(alias="runOutcome")] = (
+        None
+    )
+    r"""How the run that wrote this answer ended. Set on an answer from a durable run; absent on
+    older answers.
+
+    """
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
@@ -643,9 +970,24 @@ class GetConversationByIDMessage(BaseModel):
                 "tools",
                 "reasoning",
                 "parts",
+                "unavailableTools",
                 "metadata",
                 "createdAt",
                 "updatedAt",
+                "runId",
+                "errorCode",
+                "truncatedBy",
+                "authorUserId",
+                "requestedBy",
+                "inReplyTo",
+                "labelVer",
+                "answerHidden",
+                "activityWithheld",
+                "foreignTurn",
+                "answerMatchType",
+                "copied",
+                "senderId",
+                "runOutcome",
             ]
         )
         nullable_fields = set(["confidence"])
@@ -779,9 +1121,20 @@ AccessAccessLevel = Union[
 ]
 
 
+GetConversationByIDRole = Union[
+    Literal[
+        "owner",
+        "collaborator",
+        "viewer",
+    ],
+    UnrecognizedStr,
+]
+
+
 class AccessTypedDict(TypedDict):
     is_owner: NotRequired[bool]
     access_level: NotRequired[AccessAccessLevel]
+    role: NotRequired[GetConversationByIDRole]
 
 
 class Access(BaseModel):
@@ -791,9 +1144,11 @@ class Access(BaseModel):
         Optional[AccessAccessLevel], pydantic.Field(alias="accessLevel")
     ] = None
 
+    role: Optional[GetConversationByIDRole] = None
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["isOwner", "accessLevel"])
+        optional_fields = set(["isOwner", "accessLevel", "role"])
         serialized = handler(self)
         m = {}
 
@@ -825,8 +1180,30 @@ class GetConversationByIDConversationTypedDict(TypedDict):
     r"""Project the conversation is linked to. Absent when it is in none."""
     project_visibility: NotRequired[GetConversationByIDProjectVisibility]
     r"""Who in the project sees the conversation. Absent when never set."""
+    durable: NotRequired[bool]
+    r"""The conversation runs on the durable agent harness. A client reads
+    which harness the chat is on from this, not from its latest answer.
+
+    """
+    is_temporary: NotRequired[bool]
+    r"""`true` on a temporary chat: it is in no list, and once it is a day old the
+    server's clean-up deletes it, later if its files could not be deleted yet.
+    Absent on any other conversation.
+
+    """
+    forked_from: NotRequired[ConversationForkOriginTypedDict]
+    r"""Where a forked conversation was copied from. Present only on a fork.
+
+    """
+    forks: NotRequired[List[ConversationForkTypedDict]]
+    r"""The caller's own forks of this conversation, oldest first. Absent when there are none."""
+    origin: NotRequired[ConversationScheduleOriginTypedDict]
+    r"""ADR-SCH-02: the schedule whose firing made this conversation (a classic chat turn run as the schedule's owner). Absent on every other conversation."""
     messages: NotRequired[List[GetConversationByIDMessageTypedDict]]
-    r"""Page of messages, sliced by `pagination` and ordered by `sortingMessages`"""
+    r"""Page of messages, sliced by `pagination`. In the order they are
+    stored, unless `sortBy` names `messageType` or `content`.
+
+    """
     model_info: NotRequired[ConversationModelInfoTypedDict]
     r"""AI model configuration recorded against a conversation or message."""
     pagination: NotRequired[ConversationPaginationTypedDict]
@@ -839,6 +1216,17 @@ class GetConversationByIDConversationTypedDict(TypedDict):
     shared_by: NotRequired[ConversationSharedByTypedDict]
     r"""Present on conversations the caller received via share. Identifies the
     conversation initiator (the only user who can share a chat).
+
+    """
+    rev: NotRequired[int]
+    r"""Change counter of the conversation, read before its messages. It moves on
+    every change to the conversation or its messages, so a later read showing a
+    higher value means something changed since this response.
+
+    """
+    active_run_id: NotRequired[Nullable[str]]
+    r"""The run still answering in this conversation, which the caller can follow; `null` when none
+    is. Absent when the server does not run conversations as durable runs.
 
     """
 
@@ -876,8 +1264,37 @@ class GetConversationByIDConversation(BaseModel):
     ] = None
     r"""Who in the project sees the conversation. Absent when never set."""
 
+    durable: Optional[bool] = None
+    r"""The conversation runs on the durable agent harness. A client reads
+    which harness the chat is on from this, not from its latest answer.
+
+    """
+
+    is_temporary: Annotated[Optional[bool], pydantic.Field(alias="isTemporary")] = None
+    r"""`true` on a temporary chat: it is in no list, and once it is a day old the
+    server's clean-up deletes it, later if its files could not be deleted yet.
+    Absent on any other conversation.
+
+    """
+
+    forked_from: Annotated[
+        Optional[ConversationForkOrigin], pydantic.Field(alias="forkedFrom")
+    ] = None
+    r"""Where a forked conversation was copied from. Present only on a fork.
+
+    """
+
+    forks: Optional[List[ConversationFork]] = None
+    r"""The caller's own forks of this conversation, oldest first. Absent when there are none."""
+
+    origin: Optional[ConversationScheduleOrigin] = None
+    r"""ADR-SCH-02: the schedule whose firing made this conversation (a classic chat turn run as the schedule's owner). Absent on every other conversation."""
+
     messages: Optional[List[GetConversationByIDMessage]] = None
-    r"""Page of messages, sliced by `pagination` and ordered by `sortingMessages`"""
+    r"""Page of messages, sliced by `pagination`. In the order they are
+    stored, unless `sortBy` names `messageType` or `content`.
+
+    """
 
     model_info: Annotated[
         Optional[ConversationModelInfo], pydantic.Field(alias="modelInfo")
@@ -901,6 +1318,21 @@ class GetConversationByIDConversation(BaseModel):
 
     """
 
+    rev: Optional[int] = None
+    r"""Change counter of the conversation, read before its messages. It moves on
+    every change to the conversation or its messages, so a later read showing a
+    higher value means something changed since this response.
+
+    """
+
+    active_run_id: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="activeRunId")
+    ] = UNSET
+    r"""The run still answering in this conversation, which the caller can follow; `null` when none
+    is. Absent when the server does not run conversations as durable runs.
+
+    """
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -915,22 +1347,38 @@ class GetConversationByIDConversation(BaseModel):
                 "failReason",
                 "projectId",
                 "projectVisibility",
+                "durable",
+                "isTemporary",
+                "forkedFrom",
+                "forks",
+                "origin",
                 "messages",
                 "modelInfo",
                 "pagination",
                 "access",
                 "sharedBy",
+                "rev",
+                "activeRunId",
             ]
         )
+        nullable_fields = set(["activeRunId"])
         serialized = handler(self)
         m = {}
 
         for n, f in type(self).model_fields.items():
             k = f.alias or n
             val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
 
             if val != UNSET_SENTINEL:
-                if val is not None or k not in optional_fields:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
                     m[k] = val
 
         return m

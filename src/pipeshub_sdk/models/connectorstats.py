@@ -5,7 +5,14 @@ from .connectorindexingstatuscounts import (
     ConnectorIndexingStatusCounts,
     ConnectorIndexingStatusCountsTypedDict,
 )
-from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL, UnrecognizedStr
+from pipeshub_sdk.types import (
+    BaseModel,
+    Nullable,
+    OptionalNullable,
+    UNSET,
+    UNSET_SENTINEL,
+    UnrecognizedStr,
+)
 import pydantic
 from pydantic import model_serializer
 from typing import Dict, List, Literal, Optional, Union
@@ -125,6 +132,47 @@ class ByRecordType(BaseModel):
         return m
 
 
+class ByReasonTypedDict(TypedDict):
+    indexing_status: NotRequired[str]
+    reason: NotRequired[Nullable[str]]
+    count: NotRequired[int]
+
+
+class ByReason(BaseModel):
+    indexing_status: Annotated[
+        Optional[str], pydantic.Field(alias="indexingStatus")
+    ] = None
+
+    reason: OptionalNullable[str] = UNSET
+
+    count: Optional[int] = None
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["indexingStatus", "reason", "count"])
+        nullable_fields = set(["reason"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
+
+            if val != UNSET_SENTINEL:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
+                    m[k] = val
+
+        return m
+
+
 class DataTypedDict(TypedDict):
     org_id: str
     connector_id: str
@@ -133,6 +181,13 @@ class DataTypedDict(TypedDict):
     stats: StatsTypedDict
     by_record_type: List[ByRecordTypeTypedDict]
     r"""The same counts per record type; empty before the first sync."""
+    by_reason: NotRequired[List[ByReasonTypedDict]]
+    r"""Why records are not searchable: counts per indexing status and the
+    stored plain-language reason, largest first, at most twenty groups.
+    Covers FAILED, AUTO_INDEX_OFF, FILE_TYPE_NOT_SUPPORTED, EMPTY,
+    ENABLE_MULTIMODAL_MODELS, SKIPPED, PAUSED and PASSWORD_PROTECTED.
+
+    """
 
 
 class Data(BaseModel):
@@ -147,6 +202,32 @@ class Data(BaseModel):
 
     by_record_type: Annotated[List[ByRecordType], pydantic.Field(alias="byRecordType")]
     r"""The same counts per record type; empty before the first sync."""
+
+    by_reason: Annotated[Optional[List[ByReason]], pydantic.Field(alias="byReason")] = (
+        None
+    )
+    r"""Why records are not searchable: counts per indexing status and the
+    stored plain-language reason, largest first, at most twenty groups.
+    Covers FAILED, AUTO_INDEX_OFF, FILE_TYPE_NOT_SUPPORTED, EMPTY,
+    ENABLE_MULTIMODAL_MODELS, SKIPPED, PAUSED and PASSWORD_PROTECTED.
+
+    """
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["byReason"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
 
 
 class ConnectorStatsTypedDict(TypedDict):
@@ -170,6 +251,10 @@ except NameError:
     pass
 try:
     ByRecordType.model_rebuild()
+except NameError:
+    pass
+try:
+    ByReason.model_rebuild()
 except NameError:
     pass
 try:

@@ -130,7 +130,7 @@ class UserAccount(BaseSDK):
                 errors.RateLimitErrorResponseData, http_res
             )
             raise errors.RateLimitErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -264,7 +264,7 @@ class UserAccount(BaseSDK):
                 errors.RateLimitErrorResponseData, http_res
             )
             raise errors.RateLimitErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -302,13 +302,13 @@ class UserAccount(BaseSDK):
 
         - `password`: `{ \"credentials\": { \"password\": \"your-password\" } }`
         - `otp`: `{ \"credentials\": { \"otp\": \"123456\" } }` (6-digit code, valid for 10 minutes)
-        - `google`: `{ \"credentials\": \"google-id-token-string\" }`. The object form
-        `{ \"credentials\": { \"credential\": \"...\" } }` passes the first token check, but by code
-        reading the second check is handed the whole object, so it ends in `500`
+        - `google`: `{ \"credentials\": \"google-id-token-string\" }` or
+        `{ \"credentials\": { \"credential\": \"google-id-token-string\" } }`
         - `microsoft`: `{ \"credentials\": { \"idToken\": \"...\" } }` (only `idToken` is read)
 
-        SAML (`samlSso`), generic OAuth (`oauth`) and Azure AD (`azureAd`) sign-in were removed in 1.0;
-        this endpoint answers `400` for them. Azure AD accounts sign in with `microsoft`.
+        SAML (`samlSso`) signs in through `/saml/signIn`, so this endpoint answers `400` for it.
+        Generic OAuth (`oauth`) and Azure AD (`azureAd`) sign-in were removed in 1.0 and are also
+        answered `400`. Azure AD accounts sign in with `microsoft`.
 
         **Multi-Step Response:**
 
@@ -319,6 +319,8 @@ class UserAccount(BaseSDK):
 
         After completing all steps:
         - `message: \"Fully authenticated\"` with `accessToken` (1hr) and `refreshToken` (7d)
+        - With `x-pipeshub-session: cookie` (the web app), the refresh token is not in the body: it
+        is set as the HttpOnly `sessionCookie` cookie and the body says `session: cookie`
 
         **Security:**
 
@@ -345,7 +347,7 @@ class UserAccount(BaseSDK):
             when present, are strings; other fields of the object are passed through. An
             object without the field its method needs is refused later as a failed sign-in,
             not as a validation error: `microsoft` without `idToken` answers `400`, and a Google
-            token that is not a JWT answers `500`.
+            token that is not a JWT answers `401`.
 
         :param email: The account's email. Used when the session was started without one
             (`/initAuth` with no `email`); when neither carries an email, password and
@@ -423,7 +425,7 @@ class UserAccount(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.AuthenticateResponse, http_res)
-        if utils.match_response(http_res, ["400", "401"], "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
@@ -431,7 +433,7 @@ class UserAccount(BaseSDK):
                 errors.RateLimitErrorResponseData, http_res
             )
             raise errors.RateLimitErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -469,13 +471,13 @@ class UserAccount(BaseSDK):
 
         - `password`: `{ \"credentials\": { \"password\": \"your-password\" } }`
         - `otp`: `{ \"credentials\": { \"otp\": \"123456\" } }` (6-digit code, valid for 10 minutes)
-        - `google`: `{ \"credentials\": \"google-id-token-string\" }`. The object form
-        `{ \"credentials\": { \"credential\": \"...\" } }` passes the first token check, but by code
-        reading the second check is handed the whole object, so it ends in `500`
+        - `google`: `{ \"credentials\": \"google-id-token-string\" }` or
+        `{ \"credentials\": { \"credential\": \"google-id-token-string\" } }`
         - `microsoft`: `{ \"credentials\": { \"idToken\": \"...\" } }` (only `idToken` is read)
 
-        SAML (`samlSso`), generic OAuth (`oauth`) and Azure AD (`azureAd`) sign-in were removed in 1.0;
-        this endpoint answers `400` for them. Azure AD accounts sign in with `microsoft`.
+        SAML (`samlSso`) signs in through `/saml/signIn`, so this endpoint answers `400` for it.
+        Generic OAuth (`oauth`) and Azure AD (`azureAd`) sign-in were removed in 1.0 and are also
+        answered `400`. Azure AD accounts sign in with `microsoft`.
 
         **Multi-Step Response:**
 
@@ -486,6 +488,8 @@ class UserAccount(BaseSDK):
 
         After completing all steps:
         - `message: \"Fully authenticated\"` with `accessToken` (1hr) and `refreshToken` (7d)
+        - With `x-pipeshub-session: cookie` (the web app), the refresh token is not in the body: it
+        is set as the HttpOnly `sessionCookie` cookie and the body says `session: cookie`
 
         **Security:**
 
@@ -512,7 +516,7 @@ class UserAccount(BaseSDK):
             when present, are strings; other fields of the object are passed through. An
             object without the field its method needs is refused later as a failed sign-in,
             not as a validation error: `microsoft` without `idToken` answers `400`, and a Google
-            token that is not a JWT answers `500`.
+            token that is not a JWT answers `401`.
 
         :param email: The account's email. Used when the session was started without one
             (`/initAuth` with no `email`); when neither carries an email, password and
@@ -590,7 +594,7 @@ class UserAccount(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.AuthenticateResponse, http_res)
-        if utils.match_response(http_res, ["400", "401"], "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
@@ -598,7 +602,7 @@ class UserAccount(BaseSDK):
                 errors.RateLimitErrorResponseData, http_res
             )
             raise errors.RateLimitErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -631,9 +635,30 @@ class UserAccount(BaseSDK):
 
         **Usage:**
 
-        - Pass the refresh token as a Bearer token in the Authorization header
+        - Pass the refresh token as a Bearer token in the Authorization header, or (the web app)
+        send no Authorization header and let the browser send the HttpOnly `sessionCookie`
+        - The cookie is read only from a page of this server: the `Origin` must be this server's
+        host, `FRONTEND_PUBLIC_URL` or an `ALLOWED_ORIGINS` entry, and a `Sec-Fetch-Site:
+        cross-site` request is refused (`403`). A bearer header is never origin-checked.
+        - With a bearer refresh token and `x-pipeshub-session: cookie`, the token is also set as
+        the session cookie (how the web app moves a refresh token it kept in `localStorage`)
+        - A refused cookie (`401`) is cleared in the answer
+        - Any 4xx other than `429` is a refusal (`400` locked account, `401`, `403`): sign in again.
+        A `5xx` or `429` is no verdict: keep the session and retry (the web app does)
         - Returns a new access token and basic user information
         - The request body and query string are not read
+
+        **Rotation:** a refresh replaces the refresh token. A cookie session gets the replacement as
+        the cookie (`Set-Cookie`); a bearer client gets it as `refreshToken` in the body and must keep it.
+        A bearer refresh rotates on an install with `PIPESHUB_HARDENED=true`, or when the client sends
+        `x-pipeshub-refresh-rotation: 1`; otherwise (the compatibility profile, an upgraded install) the
+        bearer token is kept, the answer has no `refreshToken`, and the same token works until it expires,
+        as before rotation existed. A token its sign-in already replaced is judged as below either way.
+        The replaced token is still answered for 60 seconds (another tab, a retry after a lost answer),
+        with the current token. Presented after that, it ends the sign-in it belongs to (`401`, the cookie
+        cleared, an `identity.session_replayed` entry on the organisation's audit chain): whoever holds
+        either token must sign in again. A rotated token keeps the sign-in's original end; refreshing
+        does not extend it.
 
         **Token Lifetimes:**
 
@@ -644,7 +669,8 @@ class UserAccount(BaseSDK):
 
         - Call this endpoint before the access token expires
         - Store the new access token and continue using it for authenticated requests
-        - If refresh fails with 401, redirect user to login flow
+        - If the refresh is refused (any 4xx other than `429`), redirect the user to the login flow;
+        after a `5xx` or `429`, keep the session and retry later
 
 
         :param security:
@@ -705,9 +731,14 @@ class UserAccount(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.RefreshTokenResponse, http_res)
-        if utils.match_response(http_res, ["400", "401"], "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.RateLimitErrorResponseData, http_res
+            )
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -741,9 +772,30 @@ class UserAccount(BaseSDK):
 
         **Usage:**
 
-        - Pass the refresh token as a Bearer token in the Authorization header
+        - Pass the refresh token as a Bearer token in the Authorization header, or (the web app)
+        send no Authorization header and let the browser send the HttpOnly `sessionCookie`
+        - The cookie is read only from a page of this server: the `Origin` must be this server's
+        host, `FRONTEND_PUBLIC_URL` or an `ALLOWED_ORIGINS` entry, and a `Sec-Fetch-Site:
+        cross-site` request is refused (`403`). A bearer header is never origin-checked.
+        - With a bearer refresh token and `x-pipeshub-session: cookie`, the token is also set as
+        the session cookie (how the web app moves a refresh token it kept in `localStorage`)
+        - A refused cookie (`401`) is cleared in the answer
+        - Any 4xx other than `429` is a refusal (`400` locked account, `401`, `403`): sign in again.
+        A `5xx` or `429` is no verdict: keep the session and retry (the web app does)
         - Returns a new access token and basic user information
         - The request body and query string are not read
+
+        **Rotation:** a refresh replaces the refresh token. A cookie session gets the replacement as
+        the cookie (`Set-Cookie`); a bearer client gets it as `refreshToken` in the body and must keep it.
+        A bearer refresh rotates on an install with `PIPESHUB_HARDENED=true`, or when the client sends
+        `x-pipeshub-refresh-rotation: 1`; otherwise (the compatibility profile, an upgraded install) the
+        bearer token is kept, the answer has no `refreshToken`, and the same token works until it expires,
+        as before rotation existed. A token its sign-in already replaced is judged as below either way.
+        The replaced token is still answered for 60 seconds (another tab, a retry after a lost answer),
+        with the current token. Presented after that, it ends the sign-in it belongs to (`401`, the cookie
+        cleared, an `identity.session_replayed` entry on the organisation's audit chain): whoever holds
+        either token must sign in again. A rotated token keeps the sign-in's original end; refreshing
+        does not extend it.
 
         **Token Lifetimes:**
 
@@ -754,7 +806,8 @@ class UserAccount(BaseSDK):
 
         - Call this endpoint before the access token expires
         - Store the new access token and continue using it for authenticated requests
-        - If refresh fails with 401, redirect user to login flow
+        - If the refresh is refused (any 4xx other than `429`), redirect the user to the login flow;
+        after a `5xx` or `429`, keep the session and retry later
 
 
         :param security:
@@ -815,9 +868,14 @@ class UserAccount(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.RefreshTokenResponse, http_res)
-        if utils.match_response(http_res, ["400", "401"], "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.RateLimitErrorResponseData, http_res
+            )
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -845,6 +903,9 @@ class UserAccount(BaseSDK):
         r"""Get password status
 
         Returns whether the authenticated user has a password set. Users who signed in only through SSO do not.
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
+
 
         If set, this operation will use `bearer_auth` from the global security.
 
@@ -908,7 +969,7 @@ class UserAccount(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.GetPasswordStatusResponse, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
+        if utils.match_response(http_res, ["401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -935,6 +996,9 @@ class UserAccount(BaseSDK):
         r"""Get password status
 
         Returns whether the authenticated user has a password set. Users who signed in only through SSO do not.
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
+
 
         If set, this operation will use `bearer_auth` from the global security.
 
@@ -998,7 +1062,7 @@ class UserAccount(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.GetPasswordStatusResponse, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
+        if utils.match_response(http_res, ["401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1093,10 +1157,15 @@ class UserAccount(BaseSDK):
                 models.SendPasswordSetupEmailResponse, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "404", "429"], "application/json"
+            http_res, ["400", "401", "403", "404"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.RateLimitErrorResponseData, http_res
+            )
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = utils.stream_to_text(http_res)
             raise errors.PipeshubDefaultError(
@@ -1189,10 +1258,15 @@ class UserAccount(BaseSDK):
                 models.SendPasswordSetupEmailResponse, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "404", "429"], "application/json"
+            http_res, ["400", "401", "403", "404"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.RateLimitErrorResponseData, http_res
+            )
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = await utils.stream_to_text_async(http_res)
             raise errors.PipeshubDefaultError(
@@ -1219,33 +1293,55 @@ class UserAccount(BaseSDK):
     ) -> models.AuthenticatedPasswordResetResponse:
         r"""Reset password
 
-        Reset the password for the currently authenticated user.
+            Reset the password for the currently authenticated user.
 
-        **Overview:**
+            **Overview:**
 
-        Allows a logged-in user to change their password by providing the current password and a new password.
+            Allows a logged-in user to change their password by providing the current password and a new password.
 
-        **Order of checks:** the access token is read before the body, so a request without
-        an `Authorization` header answers `400` whatever its body holds. Body fields other
-        than the three below are dropped by the validator, and the query string is not read.
+            **Order of checks:** these run before authentication, in this order:
+            - The app-wide body parsers refuse a body that is not valid JSON (`400`), a body past
+            the size limits (`413`), and an unsupported content encoding or character set (`415`).
+            - The markup filter refuses a body field or query value that looks like markup (`400`).
+            - The global rate limiter, which counts for the account a genuine access token names and
+            else per IP, answers `429` once its limit is exceeded.
+            - The query guard refuses a query parameter whose name starts with `
 
-        **Effect on sessions:** the change ends refresh tokens issued before it. The response
-        carries a new access token.
+        def reset_password(
+            self, *,
+            current_password: str,
+            new_password: str,
+            cf_turnstile_response: Optional[str] = None,
+            retries: OptionalNullable[utils.RetryConfig] = UNSET,
+            server_url: Optional[str] = None,
+            timeout_ms: Optional[int] = None,
+            http_headers: Optional[Mapping[str, str]] = None
+        ) -> models.AuthenticatedPasswordResetResponse:
+             or contains `.`,
+            such as `?a.b=1` (`400`, `VALIDATION_ERROR`).
+
+            Only then is the access token read, before the body is validated, so a request
+            without a valid session token answers `401` (or `403` for a personal access token or
+            OAuth access token) whatever fields its body holds. Body fields other than the three
+            below are dropped by the validator, and the route handler ignores the query string.
+
+            **Effect on sessions:** the change ends refresh tokens issued before it. The response
+            carries a new access token.
 
 
-        If set, this operation will use `bearer_auth` from the global security.
+            If set, this operation will use `bearer_auth` from the global security.
 
-        :param current_password: The password the account has now. The validator treats it as optional; the handler then refuses a missing or empty value with `400`.
-        :param new_password: The new password: at least 8 characters with an uppercase letter, a
-            lowercase letter, a digit and one of `#?!@$%^&*-`, at most 72 bytes, and
-            different from the current one. A value that breaks these rules is
-            refused by the handler with `400`.
+            :param current_password: The password the account has now. The validator treats it as optional; the handler then refuses a missing or empty value with `400`.
+            :param new_password: The new password: at least 8 characters with an uppercase letter, a
+                lowercase letter, a digit and a symbol (not a letter A-Z, digit or space), at most 72 bytes, and
+                different from the current one. A value that breaks these rules is
+                refused by the handler with `400`.
 
-        :param cf_turnstile_response: Cloudflare Turnstile CAPTCHA token (required when Turnstile is configured server-side)
-        :param retries: Override the default retry configuration for this method
-        :param server_url: Override the default server URL for this method
-        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
-        :param http_headers: Additional headers to set or replace on requests.
+            :param cf_turnstile_response: Cloudflare Turnstile CAPTCHA token (required when Turnstile is configured server-side)
+            :param retries: Override the default retry configuration for this method
+            :param server_url: Override the default server URL for this method
+            :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+            :param http_headers: Additional headers to set or replace on requests.
         """
         base_url = None
         url_variables = None
@@ -1314,7 +1410,9 @@ class UserAccount(BaseSDK):
             return unmarshal_json_response(
                 models.AuthenticatedPasswordResetResponse, http_res
             )
-        if utils.match_response(http_res, ["400", "401", "404"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
@@ -1351,33 +1449,55 @@ class UserAccount(BaseSDK):
     ) -> models.AuthenticatedPasswordResetResponse:
         r"""Reset password
 
-        Reset the password for the currently authenticated user.
+            Reset the password for the currently authenticated user.
 
-        **Overview:**
+            **Overview:**
 
-        Allows a logged-in user to change their password by providing the current password and a new password.
+            Allows a logged-in user to change their password by providing the current password and a new password.
 
-        **Order of checks:** the access token is read before the body, so a request without
-        an `Authorization` header answers `400` whatever its body holds. Body fields other
-        than the three below are dropped by the validator, and the query string is not read.
+            **Order of checks:** these run before authentication, in this order:
+            - The app-wide body parsers refuse a body that is not valid JSON (`400`), a body past
+            the size limits (`413`), and an unsupported content encoding or character set (`415`).
+            - The markup filter refuses a body field or query value that looks like markup (`400`).
+            - The global rate limiter, which counts for the account a genuine access token names and
+            else per IP, answers `429` once its limit is exceeded.
+            - The query guard refuses a query parameter whose name starts with `
 
-        **Effect on sessions:** the change ends refresh tokens issued before it. The response
-        carries a new access token.
+        async def reset_password_async(
+            self, *,
+            current_password: str,
+            new_password: str,
+            cf_turnstile_response: Optional[str] = None,
+            retries: OptionalNullable[utils.RetryConfig] = UNSET,
+            server_url: Optional[str] = None,
+            timeout_ms: Optional[int] = None,
+            http_headers: Optional[Mapping[str, str]] = None
+        ) -> models.AuthenticatedPasswordResetResponse:
+             or contains `.`,
+            such as `?a.b=1` (`400`, `VALIDATION_ERROR`).
+
+            Only then is the access token read, before the body is validated, so a request
+            without a valid session token answers `401` (or `403` for a personal access token or
+            OAuth access token) whatever fields its body holds. Body fields other than the three
+            below are dropped by the validator, and the route handler ignores the query string.
+
+            **Effect on sessions:** the change ends refresh tokens issued before it. The response
+            carries a new access token.
 
 
-        If set, this operation will use `bearer_auth` from the global security.
+            If set, this operation will use `bearer_auth` from the global security.
 
-        :param current_password: The password the account has now. The validator treats it as optional; the handler then refuses a missing or empty value with `400`.
-        :param new_password: The new password: at least 8 characters with an uppercase letter, a
-            lowercase letter, a digit and one of `#?!@$%^&*-`, at most 72 bytes, and
-            different from the current one. A value that breaks these rules is
-            refused by the handler with `400`.
+            :param current_password: The password the account has now. The validator treats it as optional; the handler then refuses a missing or empty value with `400`.
+            :param new_password: The new password: at least 8 characters with an uppercase letter, a
+                lowercase letter, a digit and a symbol (not a letter A-Z, digit or space), at most 72 bytes, and
+                different from the current one. A value that breaks these rules is
+                refused by the handler with `400`.
 
-        :param cf_turnstile_response: Cloudflare Turnstile CAPTCHA token (required when Turnstile is configured server-side)
-        :param retries: Override the default retry configuration for this method
-        :param server_url: Override the default server URL for this method
-        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
-        :param http_headers: Additional headers to set or replace on requests.
+            :param cf_turnstile_response: Cloudflare Turnstile CAPTCHA token (required when Turnstile is configured server-side)
+            :param retries: Override the default retry configuration for this method
+            :param server_url: Override the default server URL for this method
+            :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+            :param http_headers: Additional headers to set or replace on requests.
         """
         base_url = None
         url_variables = None
@@ -1446,7 +1566,9 @@ class UserAccount(BaseSDK):
             return unmarshal_json_response(
                 models.AuthenticatedPasswordResetResponse, http_res
             )
-        if utils.match_response(http_res, ["400", "401", "404"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):

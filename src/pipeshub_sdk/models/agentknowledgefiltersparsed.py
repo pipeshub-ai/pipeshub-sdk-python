@@ -10,18 +10,42 @@ from typing_extensions import Annotated, NotRequired, TypedDict
 
 class AgentKnowledgeFiltersParsedNodeTypedDict(TypedDict):
     id: str
-    name: str
     node_type: str
     r"""`recordGroup`, `folder` or `record`."""
+    name: NotRequired[str]
+    r"""Left out on GET when the source's access limit refuses a viewer who
+    is not an admin. On update, the stored title is kept for such an editor.
+
+    """
 
 
 class AgentKnowledgeFiltersParsedNode(BaseModel):
     id: str
 
-    name: str
-
     node_type: Annotated[str, pydantic.Field(alias="nodeType")]
     r"""`recordGroup`, `folder` or `record`."""
+
+    name: Optional[str] = None
+    r"""Left out on GET when the source's access limit refuses a viewer who
+    is not an admin. On update, the stored title is kept for such an editor.
+
+    """
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["name"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
 
 
 class AgentKnowledgeFiltersParsedTypedDict(TypedDict):

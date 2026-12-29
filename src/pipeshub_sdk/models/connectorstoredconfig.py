@@ -18,11 +18,10 @@ class ConnectorStoredConfigAuthTypedDict(TypedDict):
     connector_type: NotRequired[str]
     r"""Set by the server to the instance's connector type"""
     connector_scope: NotRequired[ConnectorScope]
-    r"""Scope determines visibility and access control for connectors:<br>
-    <ul>
-    <li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-    <li><code>personal</code> - Private to the creating user only</li>
-    </ul>
+    r"""Scope determines visibility and access control for connectors:
+
+    - `team` - Available to all users in the organization (admin-only creation)
+    - `personal` - Private to the creating user only
 
     """
     oauth_config_id: NotRequired[str]
@@ -53,11 +52,10 @@ class ConnectorStoredConfigAuth(BaseModel):
     connector_scope: Annotated[
         Optional[ConnectorScope], pydantic.Field(alias="connectorScope")
     ] = None
-    r"""Scope determines visibility and access control for connectors:<br>
-    <ul>
-    <li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-    <li><code>personal</code> - Private to the creating user only</li>
-    </ul>
+    r"""Scope determines visibility and access control for connectors:
+
+    - `team` - Available to all users in the organization (admin-only creation)
+    - `personal` - Private to the creating user only
 
     """
 

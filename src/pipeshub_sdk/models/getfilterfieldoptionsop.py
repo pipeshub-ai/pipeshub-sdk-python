@@ -54,6 +54,13 @@ class GetFilterFieldOptionsRequestTypedDict(TypedDict):
     Blank values are dropped.
 
     """
+    ids: NotRequired[List[str]]
+    r"""Saved values of this filter to look up instead of listing options,
+    at most 100 (more is refused with `400`). Repeat the parameter:
+    `?ids=123&ids=456`; the bracketed form `?ids[]=123&ids[]=456` is
+    accepted too. Blank and repeated values are dropped.
+
+    """
 
 
 class GetFilterFieldOptionsRequest(BaseModel):
@@ -131,6 +138,17 @@ class GetFilterFieldOptionsRequest(BaseModel):
 
     """
 
+    ids: Annotated[
+        Optional[List[str]],
+        FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
+    ] = None
+    r"""Saved values of this filter to look up instead of listing options,
+    at most 100 (more is refused with `400`). Repeat the parameter:
+    `?ids=123&ids=456`; the bracketed form `?ids[]=123&ids[]=456` is
+    accepted too. Blank and repeated values are dropped.
+
+    """
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -141,6 +159,7 @@ class GetFilterFieldOptionsRequest(BaseModel):
                 "cursor",
                 "contextGroupPath",
                 "excludeContextGroupPath",
+                "ids",
             ]
         )
         serialized = handler(self)
@@ -200,6 +219,11 @@ class GetFilterFieldOptionsResponseTypedDict(TypedDict):
     r"""Pass back to get the next page"""
     message: NotRequired[Nullable[str]]
     r"""Informational message, only when the connector sets one"""
+    missing: NotRequired[List[str]]
+    r"""Only for a lookup with `ids`, when the connector can look the
+    filter's values up: the values that name nothing any more.
+
+    """
 
 
 class GetFilterFieldOptionsResponse(BaseModel):
@@ -221,9 +245,17 @@ class GetFilterFieldOptionsResponse(BaseModel):
     message: OptionalNullable[str] = UNSET
     r"""Informational message, only when the connector sets one"""
 
+    missing: Optional[List[str]] = None
+    r"""Only for a lookup with `ids`, when the connector can look the
+    filter's values up: the values that name nothing any more.
+
+    """
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["page", "limit", "hasMore", "cursor", "message"])
+        optional_fields = set(
+            ["page", "limit", "hasMore", "cursor", "message", "missing"]
+        )
         nullable_fields = set(["cursor", "message"])
         serialized = handler(self)
         m = {}

@@ -30,6 +30,8 @@ class KnowledgeHub(BaseSDK):
         record_types: Optional[str] = None,
         origins: Optional[str] = None,
         connector_ids: Optional[str] = None,
+        author_ids: Optional[str] = None,
+        modifier_ids: Optional[str] = None,
         indexing_status: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -78,6 +80,9 @@ class KnowledgeHub(BaseSDK):
         - `counts` — adds a `counts` summary broken down by node type
         - `breadcrumbs` — adds the breadcrumb trail (empty at root level)
         - `permissions` — adds the caller's permission flags
+        - `exactTotal` — counts every item, where `pagination.exactTotalAvailable`
+        says that is possible, instead of answering a quick count. If that takes too
+        long or a source is syncing, `pagination.totalCapped` is still `true`
 
         **A connected app with a limit**
 
@@ -110,9 +115,9 @@ class KnowledgeHub(BaseSDK):
 
         **Request checking**
 
-        This route has no request validator of its own; the query is passed on and
-        checked by the connector service. Query parameters not listed here are
-        ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
+        The query is passed on and checked by the connector service. `kbIds` is
+        refused with `400`: send collection ids in `connectorIds`. Other query
+        parameters not listed here are ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
         (or `page` below 1 or `limit` outside 1-200, or either sent more than once) is answered
         `422`; a refused filter value is answered `400`.
 
@@ -138,6 +143,7 @@ class KnowledgeHub(BaseSDK):
         :param limit: Maximum number of items to return per page.
 
         :param sort_by: Field to sort results by. Omitted → default `updatedAt`.
+            `type` and `origin` list by name where the graph store keeps no such order.
             Any other value is answered `400` (\"Invalid sort_by: ...\").
 
         :param sort_order: Sort direction. Omitted → default `desc`. Read case-insensitively;
@@ -147,6 +153,8 @@ class KnowledgeHub(BaseSDK):
             (inclusive) after surrounding whitespace is removed, otherwise `400`.
             When provided, the endpoint searches across the entire
             node tree regardless of the current browse level.
+            A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+            Length counts UTF-16 units, so one emoji is two characters.
             A repeated `q` is joined with commas into one query, and a `q` sent as an object
             (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -162,7 +170,8 @@ class KnowledgeHub(BaseSDK):
             `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
             `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
             `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+            `PULL_REQUEST`,
             `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
             `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -175,6 +184,20 @@ class KnowledgeHub(BaseSDK):
             Maximum 100 items. No enum validation — any string is accepted, but
             non-existent IDs simply yield zero results.
 
+        :param author_ids: Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+            Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+            turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+            groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+            exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+            with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+        :param modifier_ids: Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+            modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+            flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+            have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+            nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+            `GET /search/people?role=editor`.
+
         :param indexing_status: Comma-separated list of indexing statuses to include. An unknown value
             is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
 
@@ -186,15 +209,16 @@ class KnowledgeHub(BaseSDK):
             Both bounds are optional (you may send just `gte:...` or just
             `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
             `gte` must be less than or equal to `lte` when both are present;
-            a bound that is not a whole number, is out of range, or an inverted
-            range is answered `400`. A value with no `gte:`/`lte:` part is ignored.
+            a bound that is not a whole number, is out of range, an inverted
+            range, or a part without `gte:` or `lte:` is answered `400`.
 
         :param updated_at: Updated-date range filter. Same format and constraints as `createdAt`.
 
         :param size: File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
             Both bounds are optional. Values must be non-negative and at most
             1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-            when both are present.
+            when both are present. Anything else, also a part without `gte:`
+            or `lte:`, is answered `400`.
 
         :param flattened: Force flattened/recursive search (`true`) or direct top-level
             listing (`false`). When omitted, it's computed from whether any
@@ -207,7 +231,7 @@ class KnowledgeHub(BaseSDK):
             An unknown value is answered `400` (\"Invalid include value(s): ...\").
             Maximum 100 items.
 
-            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -236,6 +260,8 @@ class KnowledgeHub(BaseSDK):
             record_types=record_types,
             origins=origins,
             connector_ids=connector_ids,
+            author_ids=author_ids,
+            modifier_ids=modifier_ids,
             indexing_status=indexing_status,
             created_at=created_at,
             updated_at=updated_at,
@@ -345,6 +371,8 @@ class KnowledgeHub(BaseSDK):
         record_types: Optional[str] = None,
         origins: Optional[str] = None,
         connector_ids: Optional[str] = None,
+        author_ids: Optional[str] = None,
+        modifier_ids: Optional[str] = None,
         indexing_status: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -393,6 +421,9 @@ class KnowledgeHub(BaseSDK):
         - `counts` — adds a `counts` summary broken down by node type
         - `breadcrumbs` — adds the breadcrumb trail (empty at root level)
         - `permissions` — adds the caller's permission flags
+        - `exactTotal` — counts every item, where `pagination.exactTotalAvailable`
+        says that is possible, instead of answering a quick count. If that takes too
+        long or a source is syncing, `pagination.totalCapped` is still `true`
 
         **A connected app with a limit**
 
@@ -425,9 +456,9 @@ class KnowledgeHub(BaseSDK):
 
         **Request checking**
 
-        This route has no request validator of its own; the query is passed on and
-        checked by the connector service. Query parameters not listed here are
-        ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
+        The query is passed on and checked by the connector service. `kbIds` is
+        refused with `400`: send collection ids in `connectorIds`. Other query
+        parameters not listed here are ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
         (or `page` below 1 or `limit` outside 1-200, or either sent more than once) is answered
         `422`; a refused filter value is answered `400`.
 
@@ -453,6 +484,7 @@ class KnowledgeHub(BaseSDK):
         :param limit: Maximum number of items to return per page.
 
         :param sort_by: Field to sort results by. Omitted → default `updatedAt`.
+            `type` and `origin` list by name where the graph store keeps no such order.
             Any other value is answered `400` (\"Invalid sort_by: ...\").
 
         :param sort_order: Sort direction. Omitted → default `desc`. Read case-insensitively;
@@ -462,6 +494,8 @@ class KnowledgeHub(BaseSDK):
             (inclusive) after surrounding whitespace is removed, otherwise `400`.
             When provided, the endpoint searches across the entire
             node tree regardless of the current browse level.
+            A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+            Length counts UTF-16 units, so one emoji is two characters.
             A repeated `q` is joined with commas into one query, and a `q` sent as an object
             (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -477,7 +511,8 @@ class KnowledgeHub(BaseSDK):
             `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
             `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
             `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+            `PULL_REQUEST`,
             `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
             `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -490,6 +525,20 @@ class KnowledgeHub(BaseSDK):
             Maximum 100 items. No enum validation — any string is accepted, but
             non-existent IDs simply yield zero results.
 
+        :param author_ids: Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+            Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+            turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+            groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+            exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+            with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+        :param modifier_ids: Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+            modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+            flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+            have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+            nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+            `GET /search/people?role=editor`.
+
         :param indexing_status: Comma-separated list of indexing statuses to include. An unknown value
             is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
 
@@ -501,15 +550,16 @@ class KnowledgeHub(BaseSDK):
             Both bounds are optional (you may send just `gte:...` or just
             `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
             `gte` must be less than or equal to `lte` when both are present;
-            a bound that is not a whole number, is out of range, or an inverted
-            range is answered `400`. A value with no `gte:`/`lte:` part is ignored.
+            a bound that is not a whole number, is out of range, an inverted
+            range, or a part without `gte:` or `lte:` is answered `400`.
 
         :param updated_at: Updated-date range filter. Same format and constraints as `createdAt`.
 
         :param size: File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
             Both bounds are optional. Values must be non-negative and at most
             1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-            when both are present.
+            when both are present. Anything else, also a part without `gte:`
+            or `lte:`, is answered `400`.
 
         :param flattened: Force flattened/recursive search (`true`) or direct top-level
             listing (`false`). When omitted, it's computed from whether any
@@ -522,7 +572,7 @@ class KnowledgeHub(BaseSDK):
             An unknown value is answered `400` (\"Invalid include value(s): ...\").
             Maximum 100 items.
 
-            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -551,6 +601,8 @@ class KnowledgeHub(BaseSDK):
             record_types=record_types,
             origins=origins,
             connector_ids=connector_ids,
+            author_ids=author_ids,
+            modifier_ids=modifier_ids,
             indexing_status=indexing_status,
             created_at=created_at,
             updated_at=updated_at,
@@ -662,6 +714,8 @@ class KnowledgeHub(BaseSDK):
         record_types: Optional[str] = None,
         origins: Optional[str] = None,
         connector_ids: Optional[str] = None,
+        author_ids: Optional[str] = None,
+        modifier_ids: Optional[str] = None,
         indexing_status: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -718,9 +772,9 @@ class KnowledgeHub(BaseSDK):
 
         **Request checking**
 
-        This route has no request validator of its own; the path values and the query
-        are checked by the connector service. Query parameters not listed here are
-        ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
+        The path values and the query are checked by the connector service. `kbIds`
+        is refused with `400`: send collection ids in `connectorIds`. Other query
+        parameters not listed here are ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
         (or `page` below 1 or `limit` outside 1-200) is answered `422`; other refusals,
         `page` above 50 and an unusable `cursor` included, are `400`.
 
@@ -755,6 +809,7 @@ class KnowledgeHub(BaseSDK):
         :param limit: Maximum number of items to return per page.
 
         :param sort_by: Field to sort results by. Omitted → default `updatedAt`.
+            `type` and `origin` list by name where the graph store keeps no such order.
             Any other value is answered `400` (\"Invalid sort_by: ...\").
 
         :param sort_order: Sort direction. Omitted → default `desc`. Read case-insensitively;
@@ -764,6 +819,8 @@ class KnowledgeHub(BaseSDK):
             (inclusive) after surrounding whitespace is removed, otherwise `400`.
             When provided, the endpoint searches across all
             descendants of the parent node.
+            A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+            Length counts UTF-16 units, so one emoji is two characters.
             A repeated `q` is joined with commas into one query, and a `q` sent as an object
             (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -779,7 +836,8 @@ class KnowledgeHub(BaseSDK):
             `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
             `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
             `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+            `PULL_REQUEST`,
             `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
             `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -792,6 +850,20 @@ class KnowledgeHub(BaseSDK):
             Maximum 100 items. No enum validation — any string is accepted, but
             non-existent IDs simply yield zero results.
 
+        :param author_ids: Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+            Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+            turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+            groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+            exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+            with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+        :param modifier_ids: Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+            modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+            flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+            have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+            nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+            `GET /search/people?role=editor`.
+
         :param indexing_status: Comma-separated list of indexing statuses to include. An unknown value
             is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
 
@@ -803,13 +875,15 @@ class KnowledgeHub(BaseSDK):
             Both bounds are optional (you may send just `gte:...` or just
             `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
             `gte` must be less than or equal to `lte` when both are present.
+            Anything else, also a part without `gte:` or `lte:`, is answered `400`.
 
         :param updated_at: Updated-date range filter. Same format and constraints as `createdAt`.
 
         :param size: File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
             Both bounds are optional. Values must be non-negative and at most
             1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-            when both are present.
+            when both are present. Anything else, also a part without `gte:`
+            or `lte:`, is answered `400`.
 
         :param flattened: Force flattened/recursive search (`true`) or direct top-level
             listing (`false`). When omitted, it's computed from whether any
@@ -822,7 +896,7 @@ class KnowledgeHub(BaseSDK):
             An unknown value is answered `400` (\"Invalid include value(s): ...\").
             Maximum 100 items.
 
-            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -853,6 +927,8 @@ class KnowledgeHub(BaseSDK):
             record_types=record_types,
             origins=origins,
             connector_ids=connector_ids,
+            author_ids=author_ids,
+            modifier_ids=modifier_ids,
             indexing_status=indexing_status,
             created_at=created_at,
             updated_at=updated_at,
@@ -966,6 +1042,8 @@ class KnowledgeHub(BaseSDK):
         record_types: Optional[str] = None,
         origins: Optional[str] = None,
         connector_ids: Optional[str] = None,
+        author_ids: Optional[str] = None,
+        modifier_ids: Optional[str] = None,
         indexing_status: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
@@ -1022,9 +1100,9 @@ class KnowledgeHub(BaseSDK):
 
         **Request checking**
 
-        This route has no request validator of its own; the path values and the query
-        are checked by the connector service. Query parameters not listed here are
-        ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
+        The path values and the query are checked by the connector service. `kbIds`
+        is refused with `400`: send collection ids in `connectorIds`. Other query
+        parameters not listed here are ignored. A wrong type for `page`, `limit`, `onlyContainers` or `flattened`
         (or `page` below 1 or `limit` outside 1-200) is answered `422`; other refusals,
         `page` above 50 and an unusable `cursor` included, are `400`.
 
@@ -1059,6 +1137,7 @@ class KnowledgeHub(BaseSDK):
         :param limit: Maximum number of items to return per page.
 
         :param sort_by: Field to sort results by. Omitted → default `updatedAt`.
+            `type` and `origin` list by name where the graph store keeps no such order.
             Any other value is answered `400` (\"Invalid sort_by: ...\").
 
         :param sort_order: Sort direction. Omitted → default `desc`. Read case-insensitively;
@@ -1068,6 +1147,8 @@ class KnowledgeHub(BaseSDK):
             (inclusive) after surrounding whitespace is removed, otherwise `400`.
             When provided, the endpoint searches across all
             descendants of the parent node.
+            A query that ends in a file ending also finds the file of that whole name (`report.pdf`).
+            Length counts UTF-16 units, so one emoji is two characters.
             A repeated `q` is joined with commas into one query, and a `q` sent as an object
             (`q[a]=b`) is refused with `400` (\"Search query must be text\").
 
@@ -1083,7 +1164,8 @@ class KnowledgeHub(BaseSDK):
             `MESSAGE`, `MAIL`, `GROUP_MAIL`, `TICKET`, `COMMENT`,
             `INLINE_COMMENT`, `CONFLUENCE_PAGE`, `CONFLUENCE_BLOGPOST`,
             `SHAREPOINT_PAGE`, `SHAREPOINT_LIST`, `SHAREPOINT_LIST_ITEM`,
-            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `PULL_REQUEST`,
+            `SHAREPOINT_DOCUMENT_LIBRARY`, `LINK`, `PROJECT`, `RELEASE`, `ITERATION`,
+            `PULL_REQUEST`,
             `MEETING`, `PRODUCT`, `DEAL`, `CASE`, `TASK`, `ARTIFACT`,
             `CODE_FILE`, `SQL_TABLE`, `SQL_VIEW`, `OTHERS`
 
@@ -1096,6 +1178,20 @@ class KnowledgeHub(BaseSDK):
             Maximum 100 items. No enum validation — any string is accepted, but
             non-existent IDs simply yield zero results.
 
+        :param author_ids: Comma-separated user or person ids, at most 20, each made of letters, digits and `.`, `_`, `:` or `-`.
+            Lists the records with an author edge to any of them (OR). It combines with the other filters as AND,
+            turns on the flattened search like the other content filters, and rides in the cursor. Apps, record
+            groups and folders have no author, so none is listed. An id of another organisation, or one that does not
+            exist, lists nothing. More ids, or an id in another format, is answered `400`. Find the people to pass
+            with `GET /search/people` (`connectorIds` keeps it to the app or collection you list).
+
+        :param modifier_ids: Comma-separated user or person ids, at most 20, in the same format as `authorIds`. Lists the records last
+            modified by any of them (OR). It combines with `authorIds` and the other filters as AND, turns on the
+            flattened search like the other content filters, and rides in the cursor. Apps, record groups and folders
+            have no last editor, so none is listed. An id of another organisation, or one that does not exist, lists
+            nothing. More ids, or an id in another format, is answered `400`. Find the people to pass with
+            `GET /search/people?role=editor`.
+
         :param indexing_status: Comma-separated list of indexing statuses to include. An unknown value
             is answered `400` (\"Invalid indexing_status value(s): ...\"). Maximum 100 items.
 
@@ -1107,13 +1203,15 @@ class KnowledgeHub(BaseSDK):
             Both bounds are optional (you may send just `gte:...` or just
             `lte:...`). Timestamps must be in the range 0 to 9999999999999 and
             `gte` must be less than or equal to `lte` when both are present.
+            Anything else, also a part without `gte:` or `lte:`, is answered `400`.
 
         :param updated_at: Updated-date range filter. Same format and constraints as `createdAt`.
 
         :param size: File-size range filter in bytes. Format: `gte:<bytes>,lte:<bytes>`.
             Both bounds are optional. Values must be non-negative and at most
             1099511627776 (1 TB). `gte` must be less than or equal to `lte`
-            when both are present.
+            when both are present. Anything else, also a part without `gte:`
+            or `lte:`, is answered `400`.
 
         :param flattened: Force flattened/recursive search (`true`) or direct top-level
             listing (`false`). When omitted, it's computed from whether any
@@ -1126,7 +1224,7 @@ class KnowledgeHub(BaseSDK):
             An unknown value is answered `400` (\"Invalid include value(s): ...\").
             Maximum 100 items.
 
-            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`
+            Valid values: `breadcrumbs`, `counts`, `availableFilters`, `permissions`, `exactTotal`
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -1157,6 +1255,8 @@ class KnowledgeHub(BaseSDK):
             record_types=record_types,
             origins=origins,
             connector_ids=connector_ids,
+            author_ids=author_ids,
+            modifier_ids=modifier_ids,
             indexing_status=indexing_status,
             created_at=created_at,
             updated_at=updated_at,

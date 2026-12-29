@@ -50,19 +50,27 @@ class RetrieveChunkRecord(BaseModel):
 
 class RetrieveChunkCitationTypedDict(TypedDict):
     url: Nullable[str]
-    r"""Deep link to the passage (a `#:~:text=` fragment where the source supports one)."""
+    r"""Deep link to the passage (a `#:~:text=` fragment where the source supports one),
+    as a full URL. An uploaded file, or a record whose source link is not shown,
+    links to its page in the web app (`<web app URL>/record/<recordId>`).
+
+    """
     record_url: Nullable[str]
-    r"""Link to the record itself."""
+    r"""Link to the record itself, as a full URL; as `url` for uploaded files."""
     page_num: Nullable[List[int]]
     block_index: Nullable[int]
 
 
 class RetrieveChunkCitation(BaseModel):
     url: Nullable[str]
-    r"""Deep link to the passage (a `#:~:text=` fragment where the source supports one)."""
+    r"""Deep link to the passage (a `#:~:text=` fragment where the source supports one),
+    as a full URL. An uploaded file, or a record whose source link is not shown,
+    links to its page in the web app (`<web app URL>/record/<recordId>`).
+
+    """
 
     record_url: Annotated[Nullable[str], pydantic.Field(alias="recordUrl")]
-    r"""Link to the record itself."""
+    r"""Link to the record itself, as a full URL; as `url` for uploaded files."""
 
     page_num: Annotated[Nullable[List[int]], pydantic.Field(alias="pageNum")]
 
@@ -85,24 +93,78 @@ class RetrieveChunkCitation(BaseModel):
 
 class RetrieveChunkTypedDict(TypedDict):
     id: str
-    r"""Stable for the same indexed block, for deduplication and caching."""
+    r"""`<virtual record id>:<block index>`, stable for the same indexed block, for
+    deduplication and caching. A record's summary, which is not one block of the
+    record, ends in `:summary`.
+
+    """
     text: str
+    r"""The passage. A passage that is only a heading (`# Onboarding`) is put at the
+    start of the passage after it when both are in the result, instead of taking a
+    chunk of its own; the chunk then has that passage's `id` and citation.
+
+    """
     record: RetrieveChunkRecordTypedDict
     citation: RetrieveChunkCitationTypedDict
     score: NotRequired[Nullable[float]]
+    r"""Reciprocal-rank fusion of the semantic and keyword matches. Higher is better.
+    Scores order the chunks of one response and are not comparable across queries.
+    Among equal scores the passage that matched comes first, then its neighbours, nearest
+    first; any tie left keeps the search's own order, which equal scores in the index do
+    not change (ties there are broken by passage id). With `rewriteQuery` `false` (the
+    default), a query repeated while its embedding is cached
+    (`QUERY_EMBEDDING_CACHE_SECONDS`, 10 minutes by default; at most
+    `QUERY_EMBEDDING_CACHE_ENTRIES`, 2048, queries per server process) gives the same
+    chunks and scores on an unchanged index. With `rewriteQuery` `true`, the rewrite and
+    expansion run again on every request: the model's output can vary, and a step that
+    fails or times out is left out, so the chunks and scores can differ. When the embedding is computed again (the
+    cache is off, the entry expired or was evicted, or another process answers), or
+    after a re-index, they can differ slightly. They can also differ when passages
+    tied at the cut-off of a search leg run past the 4,096 that leg reads at most
+    (rare: mostly keyword matches on the same words): which of the tied passages are
+    read is then the search index's choice.
+
+    """
 
 
 class RetrieveChunk(BaseModel):
     id: str
-    r"""Stable for the same indexed block, for deduplication and caching."""
+    r"""`<virtual record id>:<block index>`, stable for the same indexed block, for
+    deduplication and caching. A record's summary, which is not one block of the
+    record, ends in `:summary`.
+
+    """
 
     text: str
+    r"""The passage. A passage that is only a heading (`# Onboarding`) is put at the
+    start of the passage after it when both are in the result, instead of taking a
+    chunk of its own; the chunk then has that passage's `id` and citation.
+
+    """
 
     record: RetrieveChunkRecord
 
     citation: RetrieveChunkCitation
 
     score: OptionalNullable[float] = UNSET
+    r"""Reciprocal-rank fusion of the semantic and keyword matches. Higher is better.
+    Scores order the chunks of one response and are not comparable across queries.
+    Among equal scores the passage that matched comes first, then its neighbours, nearest
+    first; any tie left keeps the search's own order, which equal scores in the index do
+    not change (ties there are broken by passage id). With `rewriteQuery` `false` (the
+    default), a query repeated while its embedding is cached
+    (`QUERY_EMBEDDING_CACHE_SECONDS`, 10 minutes by default; at most
+    `QUERY_EMBEDDING_CACHE_ENTRIES`, 2048, queries per server process) gives the same
+    chunks and scores on an unchanged index. With `rewriteQuery` `true`, the rewrite and
+    expansion run again on every request: the model's output can vary, and a step that
+    fails or times out is left out, so the chunks and scores can differ. When the embedding is computed again (the
+    cache is off, the entry expired or was evicted, or another process answers), or
+    after a re-index, they can differ slightly. They can also differ when passages
+    tied at the cut-off of a search leg run past the 4,096 that leg reads at most
+    (rare: mostly keyword matches on the same words): which of the tied passages are
+    read is then the search index's choice.
+
+    """
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):

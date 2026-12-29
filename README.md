@@ -216,14 +216,13 @@ with Pipeshub(
 
 Some operations in this SDK require the security scheme to be specified at the request level. For example:
 ```python
-import os
 from pipeshub_sdk import Pipeshub, models
 
 
 with Pipeshub() as pipeshub:
 
     res = pipeshub.user_account.refresh_token(security=models.RefreshTokenSecurity(
-        scoped_token=os.getenv("PIPESHUB_SCOPED_TOKEN", ""),
+
     ))
 
     # Handle response
@@ -381,6 +380,7 @@ with Pipeshub() as pipeshub:
 
         # Depending on the method different errors may be thrown
         if isinstance(e, errors.ErrorResponse):
+            print(e.data.access_notices)  # Optional[List[models.AccessNotices]]
             print(e.data.error)  # models.ErrorResponseError
 ```
 
@@ -389,7 +389,7 @@ with Pipeshub() as pipeshub:
 * [`PipeshubError`](./src/pipeshub_sdk/errors/pipeshuberror.py): The base class for HTTP error responses.
   * [`ErrorResponse`](./src/pipeshub_sdk/errors/errorresponse.py): Standard error envelope returned by all errors routed through `ErrorMiddleware`. Applies to all `BaseError` subclasses including `HttpError`, `ValidationError`, and others. The `code` field is a machine-readable string identifying the error type (e.g. `HTTP_UNAUTHORIZED`, `HTTP_NOT_FOUND`, `VALIDATION_ERROR`, `INTERNAL_ERROR`). *
 
-<details><summary>Less common errors (21)</summary>
+<details><summary>Less common errors (19)</summary>
 
 <br />
 
@@ -400,22 +400,20 @@ with Pipeshub() as pipeshub:
 
 
 **Inherit from [`PipeshubError`](./src/pipeshub_sdk/errors/pipeshuberror.py)**:
-* [`OAuthClientManagementRateLimitError`](./src/pipeshub_sdk/errors/oauthclientmanagementratelimiterror.py): JSON body when OAuth client management routes exceed the per-minute rate limit (same limiter as other `/oauth-clients/*` routes). Status code `429`. Applicable to 20 of 141 methods.*
-* [`ApplicationJSONErrorResponse`](./src/pipeshub_sdk/errors/applicationjsonerrorresponse.py): Standard JSON error envelope from `ErrorMiddleware` for `BaseError` subclasses (`error.middleware.ts`). Returned for most API 4xx errors (unauthorized, forbidden, not found, validation failures, etc.). Applicable to 17 of 141 methods.*
-* [`OAuthErrorResponse`](./src/pipeshub_sdk/errors/oautherrorresponse.py): OAuth 2.0 Error Response (RFC 6749 Section 5.2). Standard error format for OAuth endpoints. Applicable to 3 of 141 methods.*
-* [`RateLimitErrorResponse`](./src/pipeshub_sdk/errors/ratelimiterrorresponse.py): Rate-limit error payload (shape differs from standard error responses). Status code `429`. Applicable to 3 of 141 methods.*
-* [`LocalFsDesktopRefusalError`](./src/pipeshub_sdk/errors/localfsdesktoprefusalerror.py): 409 body returned when a Local FS connector cannot sync because of its owner device. Status code `409`. Applicable to 2 of 141 methods.*
-* [`BadRequestError`](./src/pipeshub_sdk/errors/badrequesterror.py): Error envelope for a failed request. Status code `400`. Applicable to 1 of 141 methods.*
-* [`UnauthorizedError`](./src/pipeshub_sdk/errors/unauthorizederror.py): Error envelope for a failed request. Status code `401`. Applicable to 1 of 141 methods.*
-* [`OAuthBearerTokenError`](./src/pipeshub_sdk/errors/oauthbearertokenerror.py): Error body written by the OAuth bearer-token middleware (RFC 6750 Section 3.1) on routes that accept only an OAuth access token, such as `GET /oauth2/userinfo`. The same `error`, `error_description` and `scope` values are repeated in the `WWW-Authenticate` response header. This is not the standard `ErrorResponse` envelope: `error` is a string. Applicable to 1 of 141 methods.*
-* [`ForbiddenError`](./src/pipeshub_sdk/errors/forbiddenerror.py): Error envelope for a failed request. Status code `403`. Applicable to 1 of 141 methods.*
-* [`StreamRecordErrorResponse`](./src/pipeshub_sdk/errors/streamrecorderrorresponse.py): Error payload returned by the legacy record-stream proxy when the downstream streaming request fails after route middleware has passed. Applicable to 1 of 141 methods.*
-* [`GetKnowledgeHubRootNodesUnprocessableEntityError`](./src/pipeshub_sdk/errors/getknowledgehubrootnodesunprocessableentityerror.py): Either of: - A typed query parameter could not be read: `page` or `limit` is not an   integer or is out of range (`page` below 1, `limit` outside 1-200),   `onlyContainers` or `flattened` is not a boolean, or `page`/`limit` was   sent more than once. `error.message` is the connector service's own   validation text. - A listing that spans a whole connector (a flattened listing, a search or a filter) was too large for the   database to hold in memory, so it was refused instead of cut short. No page is returned. Open a folder   (`GET /knowledgeBase/knowledge-hub/nodes/{parentType}/{parentId}`) to see its records, or add a search (`q`),   which keeps only matching records in memory. Choosing a connector, or a filter that keeps most records (such as   `nodeTypes`), does not help. Sorting by name with no filters is served from stored visibility where the   connector allows it and is not affected. Status code `422`. Applicable to 1 of 141 methods.*
-* [`GetKnowledgeHubChildNodesUnprocessableEntityError`](./src/pipeshub_sdk/errors/getknowledgehubchildnodesunprocessableentityerror.py): Either of: - A typed query parameter could not be read: `page` or `limit` is not an   integer or is out of range (`page` below 1, `limit` outside 1-200), or   `onlyContainers` or `flattened` is not a boolean. `error.message` is the   connector service's own validation text. - A listing that spans a whole connector (a flattened listing, a search or a filter) was too large for the   database to hold in memory, so it was refused instead of cut short. No page is returned. Open a folder   (`GET /knowledgeBase/knowledge-hub/nodes/{parentType}/{parentId}`) to see its records, or add a search (`q`),   which keeps only matching records in memory. Choosing a connector, or a filter that keeps most records (such as   `nodeTypes`), does not help. Sorting by name with no filters is served from stored visibility where the   connector allows it and is not affected. Status code `422`. Applicable to 1 of 141 methods.*
-* [`UploadAgentConversationChatAttachmentsUnprocessableEntityError`](./src/pipeshub_sdk/errors/uploadagentconversationchatattachmentsunprocessableentityerror.py): A PDF that could not be read within the upload's 50-second budget, or whose parse ran out of memory, is not attached (`<name> is too large or complex to read right now, so it wasn't attached. ...`). Only that upload fails. Status code `422`. Applicable to 1 of 141 methods.*
-* [`SearchHistoryInternalServerError`](./src/pipeshub_sdk/errors/searchhistoryinternalservererror.py): Error envelope for a failed request. Status code `500`. Applicable to 1 of 141 methods.*
-* [`GetKnowledgeHubRootNodesServiceUnavailableError`](./src/pipeshub_sdk/errors/getknowledgehubrootnodesserviceunavailableerror.py): The database could not give this listing the memory it needs right now, because other requests were using it (nothing is wrong with the request). Retry after `Retry-After` seconds; the web app retries by itself. The body is the gateway's own busy message, not the service's wording. Status code `503`. Applicable to 1 of 141 methods.*
-* [`GetKnowledgeHubChildNodesServiceUnavailableError`](./src/pipeshub_sdk/errors/getknowledgehubchildnodesserviceunavailableerror.py): The database could not give this listing the memory it needs right now, because other requests were using it (nothing is wrong with the request). Retry after `Retry-After` seconds; the web app retries by itself. The body is the gateway's own busy message, not the service's wording. Status code `503`. Applicable to 1 of 141 methods.*
+* [`RateLimitErrorResponse`](./src/pipeshub_sdk/errors/ratelimiterrorresponse.py): The body every limiter in `rate-limit.middleware.ts` sends (the app-wide one and a route's own). It is not the `ErrorResponse` envelope: it carries `retryAfter` and no `requestId`. Status code `429`. Applicable to 30 of 148 methods.*
+* [`OAuthErrorResponse`](./src/pipeshub_sdk/errors/oautherrorresponse.py): OAuth 2.0 Error Response (RFC 6749 Section 5.2). Standard error format for OAuth endpoints. Applicable to 4 of 148 methods.*
+* [`LocalFsDesktopRefusalError`](./src/pipeshub_sdk/errors/localfsdesktoprefusalerror.py): 409 body returned when a Local FS connector cannot sync because of its owner device. Status code `409`. Applicable to 2 of 148 methods.*
+* [`BadRequestError`](./src/pipeshub_sdk/errors/badrequesterror.py): Error envelope for a failed request. Status code `400`. Applicable to 1 of 148 methods.*
+* [`ConnectorOAuthCallbackFailureError`](./src/pipeshub_sdk/errors/connectoroauthcallbackfailureerror.py): The body of a failed connector sign-in (`400`, or `503` for `temporarily_unavailable`). Applicable to 1 of 148 methods.*
+* [`UnauthorizedError`](./src/pipeshub_sdk/errors/unauthorizederror.py): Error envelope for a failed request. Status code `401`. Applicable to 1 of 148 methods.*
+* [`OAuthBearerTokenError`](./src/pipeshub_sdk/errors/oauthbearertokenerror.py): Error body written by the OAuth bearer-token middleware (RFC 6750 Section 3.1) on routes that accept only an OAuth access token, such as `GET /oauth2/userinfo`. The same `error`, `error_description` and `scope` values are repeated in the `WWW-Authenticate` response header. This is not the standard `ErrorResponse` envelope: `error` is a string. Applicable to 1 of 148 methods.*
+* [`ForbiddenError`](./src/pipeshub_sdk/errors/forbiddenerror.py): Error envelope for a failed request. Status code `403`. Applicable to 1 of 148 methods.*
+* [`StreamRecordErrorResponse`](./src/pipeshub_sdk/errors/streamrecorderrorresponse.py): Error payload returned by the legacy record-stream proxy when the downstream streaming request fails after route middleware has passed. Applicable to 1 of 148 methods.*
+* [`GetKnowledgeHubRootNodesUnprocessableEntityError`](./src/pipeshub_sdk/errors/getknowledgehubrootnodesunprocessableentityerror.py): Either of: - A typed query parameter could not be read: `page` or `limit` is not an   integer or is out of range (`page` below 1, `limit` outside 1-200),   `onlyContainers` or `flattened` is not a boolean, or `page`/`limit` was   sent more than once. `error.message` is the connector service's own   validation text. - A listing that spans a whole connector (a flattened listing, a search or a filter) was too large for the   database to hold in memory, so it was refused instead of cut short. No page is returned. Open a folder   (`GET /knowledgeBase/knowledge-hub/nodes/{parentType}/{parentId}`) to see its records, or add a search (`q`),   which keeps only matching records in memory. Choosing a connector, or a filter that keeps most records (such as   `nodeTypes`), does not help. Sorting by name with no filters is served from stored visibility where the   connector allows it and is not affected. Status code `422`. Applicable to 1 of 148 methods.*
+* [`GetKnowledgeHubChildNodesUnprocessableEntityError`](./src/pipeshub_sdk/errors/getknowledgehubchildnodesunprocessableentityerror.py): Either of: - A typed query parameter could not be read: `page` or `limit` is not an   integer or is out of range (`page` below 1, `limit` outside 1-200), or   `onlyContainers` or `flattened` is not a boolean. `error.message` is the   connector service's own validation text. - A listing that spans a whole connector (a flattened listing, a search or a filter) was too large for the   database to hold in memory, so it was refused instead of cut short. No page is returned. Open a folder   (`GET /knowledgeBase/knowledge-hub/nodes/{parentType}/{parentId}`) to see its records, or add a search (`q`),   which keeps only matching records in memory. Choosing a connector, or a filter that keeps most records (such as   `nodeTypes`), does not help. Sorting by name with no filters is served from stored visibility where the   connector allows it and is not affected. Status code `422`. Applicable to 1 of 148 methods.*
+* [`SearchHistoryInternalServerError`](./src/pipeshub_sdk/errors/searchhistoryinternalservererror.py): Error envelope for a failed request. Status code `500`. Applicable to 1 of 148 methods.*
+* [`GetKnowledgeHubRootNodesServiceUnavailableError`](./src/pipeshub_sdk/errors/getknowledgehubrootnodesserviceunavailableerror.py): The database could not answer this listing right now (nothing is wrong with the request): other requests were using the memory it needs, or the graph store lost its connection, timed out or is restarting. Retry after `Retry-After` seconds; the web app retries by itself. The body is the gateway's own busy message, or "We couldn't reach PipesHub's database just now. Please try again in a few seconds." when the store could not be reached. Status code `503`. Applicable to 1 of 148 methods.*
+* [`GetKnowledgeHubChildNodesServiceUnavailableError`](./src/pipeshub_sdk/errors/getknowledgehubchildnodesserviceunavailableerror.py): The database could not answer this listing right now (nothing is wrong with the request): other requests were using the memory it needs, or the graph store lost its connection, timed out or is restarting. Retry after `Retry-After` seconds; the web app retries by itself. The body is the gateway's own busy message, or "We couldn't reach PipesHub's database just now. Please try again in a few seconds." when the store could not be reached. Status code `503`. Applicable to 1 of 148 methods.*
 * [`ResponseValidationError`](./src/pipeshub_sdk/errors/responsevalidationerror.py): Type mismatch between the response data and the expected Pydantic model. Provides access to the Pydantic validation error via the `cause` attribute.
 
 </details>
@@ -437,9 +435,9 @@ You can override the default server globally by passing a server index to the `s
 
 If the selected server has variables, you may override its default values through the additional parameters made available in the SDK constructor:
 
-| Variable       | Parameter           | Default              | Description                                                                                                                                                  |
-| -------------- | ------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `instance_url` | `instance_url: str` | `"app.pipeshub.com"` | Host name, with an optional port, of a PipesHub instance served over HTTPS. For a plain-HTTP instance, such as a local one, set the full server URL instead. |
+| Variable       | Parameter           | Default              | Description                                                                                                                                                                                                                                      |
+| -------------- | ------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `instance_url` | `instance_url: str` | `"app.pipeshub.com"` | Host name, with an optional port, of a PipesHub instance served over HTTPS, without a scheme. For a plain-HTTP instance, such as a local one, replace the whole server URL (for example http://localhost:3000) instead of setting this variable. |
 
 #### Example
 
@@ -697,6 +695,7 @@ Generally, the SDK will work well with most IDEs out of the box. However, when u
 * [create_connector_instance](docs/sdks/connectorinstances/README.md#create_connector_instance) - Create connector instance
 * [get_connector_instance](docs/sdks/connectorinstances/README.md#get_connector_instance) - Get connector instance
 * [delete_connector_instance](docs/sdks/connectorinstances/README.md#delete_connector_instance) - Delete connector instance
+* [get_connector_deletion_status](docs/sdks/connectorinstances/README.md#get_connector_deletion_status) - Get how far a connector's removal has got
 * [get_connector_stats](docs/sdks/connectorinstances/README.md#get_connector_stats) - Get connector statistics
 * [resync_connector](docs/sdks/connectorinstances/README.md#resync_connector) - Resync connector
 * [stop_connector_sync](docs/sdks/connectorinstances/README.md#stop_connector_sync) - Stop the running sync for a connector
@@ -722,6 +721,7 @@ Generally, the SDK will work well with most IDEs out of the box. However, when u
 * [search_archived_conversations](docs/sdks/conversations/README.md#search_archived_conversations) - Search archived conversations
 * [get_conversation_by_id](docs/sdks/conversations/README.md#get_conversation_by_id) - Get conversation by ID
 * [delete_conversation_by_id](docs/sdks/conversations/README.md#delete_conversation_by_id) - Delete conversation
+* [purge_temporary_conversation](docs/sdks/conversations/README.md#purge_temporary_conversation) - Purge a temporary conversation
 * [add_message](docs/sdks/conversations/README.md#add_message) - Add message (non-streaming)
 * [add_message_stream](docs/sdks/conversations/README.md#add_message_stream) - Add message to a conversation with streaming response
 * [update_conversation_title](docs/sdks/conversations/README.md#update_conversation_title) - Update conversation title
@@ -746,9 +746,9 @@ Generally, the SDK will work well with most IDEs out of the box. However, when u
 * [update_record](docs/sdks/knowledgebasesdk/README.md#update_record) - Update record
 * [update_record_form](docs/sdks/knowledgebasesdk/README.md#update_record_form) - Update record
 * [delete_record](docs/sdks/knowledgebasesdk/README.md#delete_record) - Delete record
-* [restore_record](docs/sdks/knowledgebasesdk/README.md#restore_record) - Restore a deleted record
-* [restore_records](docs/sdks/knowledgebasesdk/README.md#restore_records) - Restore several deleted records
-* [list_trash](docs/sdks/knowledgebasesdk/README.md#list_trash) - List a collection's recently deleted items
+* [~~restore_record~~](docs/sdks/knowledgebasesdk/README.md#restore_record) - Restore a deleted record :warning: **Deprecated**
+* [~~restore_records~~](docs/sdks/knowledgebasesdk/README.md#restore_records) - Restore several deleted records :warning: **Deprecated**
+* [~~list_trash~~](docs/sdks/knowledgebasesdk/README.md#list_trash) - List a collection's recently deleted items :warning: **Deprecated**
 * [stream_record_buffer](docs/sdks/knowledgebasesdk/README.md#stream_record_buffer) - Stream record content
 * [create_folder](docs/sdks/knowledgebasesdk/README.md#create_folder) - Create folder
 * [create_subfolder](docs/sdks/knowledgebasesdk/README.md#create_subfolder) - Create subfolder
@@ -756,6 +756,7 @@ Generally, the SDK will work well with most IDEs out of the box. However, when u
 * [delete_folder](docs/sdks/knowledgebasesdk/README.md#delete_folder) - Delete folder
 * [upload_records](docs/sdks/knowledgebasesdk/README.md#upload_records) - Upload files to knowledge base or folder
 * [get_upload_limits](docs/sdks/knowledgebasesdk/README.md#get_upload_limits) - Get knowledge base upload limits
+* [get_upload_readiness](docs/sdks/knowledgebasesdk/README.md#get_upload_readiness) - Check that files can be uploaded
 * [reindex_record](docs/sdks/knowledgebasesdk/README.md#reindex_record) - Reindex single record
 * [reindex_record_group](docs/sdks/knowledgebasesdk/README.md#reindex_record_group) - Reindex record group
 * [move_record](docs/sdks/knowledgebasesdk/README.md#move_record) - Move record to another location
@@ -817,6 +818,7 @@ Generally, the SDK will work well with most IDEs out of the box. However, when u
 * [list_personal_access_tokens](docs/sdks/personalaccesstokens/README.md#list_personal_access_tokens) - List your own personal access tokens
 * [create_personal_access_token](docs/sdks/personalaccesstokens/README.md#create_personal_access_token) - Create a personal access token
 * [list_personal_access_token_scopes](docs/sdks/personalaccesstokens/README.md#list_personal_access_token_scopes) - List scopes available for a new personal access token
+* [update_personal_access_token_knowledge_limit](docs/sdks/personalaccesstokens/README.md#update_personal_access_token_knowledge_limit) - Change what one of your own personal access tokens can see
 * [revoke_personal_access_token](docs/sdks/personalaccesstokens/README.md#revoke_personal_access_token) - Revoke one of your own personal access tokens
 * [admin_list_personal_access_tokens](docs/sdks/personalaccesstokens/README.md#admin_list_personal_access_tokens) - Admin: list every active personal access token in the org
 * [admin_revoke_personal_access_token](docs/sdks/personalaccesstokens/README.md#admin_revoke_personal_access_token) - Admin: revoke any user's personal access token by id
@@ -831,6 +833,9 @@ Generally, the SDK will work well with most IDEs out of the box. However, when u
 * [delete_search_by_id](docs/sdks/semanticsearch/README.md#delete_search_by_id) - Delete search by ID
 * [archive_search](docs/sdks/semanticsearch/README.md#archive_search) - Archive a search
 * [unarchive_search](docs/sdks/semanticsearch/README.md#unarchive_search) - Unarchive a search
+* [grep_records](docs/sdks/semanticsearch/README.md#grep_records) - Find an exact string or regular expression
+* [search_entities](docs/sdks/semanticsearch/README.md#search_entities) - Search knowledge-graph entities
+* [entity_neighbors](docs/sdks/semanticsearch/README.md#entity_neighbors) - Get an entity's records, related entities and relation types
 
 ### [UserAccount](docs/sdks/useraccount/README.md)
 

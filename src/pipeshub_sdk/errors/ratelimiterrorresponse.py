@@ -15,7 +15,7 @@ class RateLimitErrorResponseData(BaseModel):
 
 @dataclass(unsafe_hash=True)
 class RateLimitErrorResponse(PipeshubError):
-    r"""Rate-limit error payload (shape differs from standard error responses)."""
+    r"""The body every limiter in `rate-limit.middleware.ts` sends (the app-wide one and a route's own). It is not the `ErrorResponse` envelope: it carries `retryAfter` and no `requestId`."""
 
     data: RateLimitErrorResponseData = field(hash=False)
 
