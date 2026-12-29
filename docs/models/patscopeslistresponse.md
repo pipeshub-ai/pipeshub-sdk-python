@@ -2,8 +2,9 @@
 
 Response body for `GET /personal-access-tokens/scopes` (`listScopes`).
 Unlike `GET /oauth-clients/scopes`, this is a **flat array**, not
-grouped by category, and reflects the org's configured `MCP_SCOPES`
-rather than the full role-aware OAuth-app scope catalog.
+grouped by category, and leaves out `offline_access` (a PAT gets no
+refresh token) and any stock `MCP_SCOPES` scope the instance's
+`MCP_SCOPES` leaves out. Like it, it depends on the caller's role.
 
 
 

@@ -3,9 +3,10 @@
 from __future__ import annotations
 from .websearchprovideritem import WebSearchProviderItem, WebSearchProviderItemTypedDict
 from .websearchsettings import WebSearchSettings, WebSearchSettingsTypedDict
-from pipeshub_sdk.types import BaseModel
-from typing import List, Literal
-from typing_extensions import TypedDict
+from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
+from pydantic import model_serializer
+from typing import List, Literal, Optional
+from typing_extensions import NotRequired, TypedDict
 
 
 WebSearchProvidersResponseStatus = Literal["success",]
@@ -16,10 +17,14 @@ class WebSearchProvidersResponseTypedDict(TypedDict):
 
     status: WebSearchProvidersResponseStatus
     providers: List[WebSearchProviderItemTypedDict]
+    configured: bool
+    r"""Whether web search is enabled and a provider that can search is the default, so web search can run"""
     settings: WebSearchSettingsTypedDict
     r"""Normalized web search global settings returned by getWebSearchProviders"""
     message: str
     r"""Human-readable status (empty list vs populated providers)"""
+    enabled: NotRequired[bool]
+    r"""False when an admin switched web search off; the providers stay stored"""
 
 
 class WebSearchProvidersResponse(BaseModel):
@@ -29,8 +34,30 @@ class WebSearchProvidersResponse(BaseModel):
 
     providers: List[WebSearchProviderItem]
 
+    configured: bool
+    r"""Whether web search is enabled and a provider that can search is the default, so web search can run"""
+
     settings: WebSearchSettings
     r"""Normalized web search global settings returned by getWebSearchProviders"""
 
     message: str
     r"""Human-readable status (empty list vs populated providers)"""
+
+    enabled: Optional[bool] = None
+    r"""False when an admin switched web search off; the providers stay stored"""
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["enabled"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m

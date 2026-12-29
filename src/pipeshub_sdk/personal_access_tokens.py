@@ -3,7 +3,7 @@
 from .basesdk import BaseSDK
 from pipeshub_sdk import errors, models, utils
 from pipeshub_sdk._hooks import HookContext
-from pipeshub_sdk.types import OptionalNullable, UNSET
+from pipeshub_sdk.types import Nullable, OptionalNullable, UNSET
 from pipeshub_sdk.utils import get_security_from_env
 from pipeshub_sdk.utils.unmarshal_json_response import unmarshal_json_response
 from typing import Any, Iterable, List, Mapping, Optional, Union
@@ -21,8 +21,8 @@ class PersonalAccessTokens(BaseSDK):
     **Session only**
     - Every `/personal-access-tokens/*` route requires the user's interactive
     session JWT. OAuth access tokens and personal access tokens (`phpat_...`)
-    are rejected with `403`. `scopes` is capped at the instance's `MCP_SCOPES`,
-    not at the caller's own token, so a narrowly scoped token could otherwise
+    are rejected with `403`. `scopes` is capped by the caller's role, not by
+    the caller's own token, so a narrowly scoped token could otherwise
     mint itself a full-scope, non-expiring PAT.
 
     **How it's issued**
@@ -36,10 +36,21 @@ class PersonalAccessTokens(BaseSDK):
     It's shown exactly once, at creation.
 
     **Expiry and scopes**
-    - `expiryDays`: `30` (default), `90`, `365`, or `never`.
-    - Scopes default to the org's full configured `MCP_SCOPES` set if none
-    are requested; `GET /personal-access-tokens/scopes` lists what's
-    available.
+    - `expiryDays`: `7`, `30` (default), `90`, or `365`.
+    - A PAT may carry any scope an OAuth app registered by the same user
+    may carry (admin-only scopes for org admins only), except a scope from
+    the stock `MCP_SCOPES` list that the instance's `MCP_SCOPES` leaves out.
+    - Scopes default to the instance's `MCP_SCOPES` set (cut to what the
+    caller may hold) if none are requested; `GET
+    /personal-access-tokens/scopes` lists what's available.
+
+    **What a token can see**
+    - `knowledgeLimit` on create limits the token to the sources, record
+    groups, folders and records it names; omit it for everything the
+    owner can see.
+    - `PATCH /personal-access-tokens/{tokenId}` changes it later. The token
+    and its secret stay the same, and the new limit applies from the
+    token's next request.
 
     **Admin visibility**
     - Regular members only ever see and revoke their own tokens.
@@ -68,6 +79,8 @@ class PersonalAccessTokens(BaseSDK):
 
         Shares the same per-user rate limiter as `/oauth-clients/*`
         (default 1000 req/min, `MAX_OAUTH_CLIENT_REQUESTS_PER_MINUTE`).
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -132,19 +145,14 @@ class PersonalAccessTokens(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ListPatResponse, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["400", "403"], "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -180,6 +188,8 @@ class PersonalAccessTokens(BaseSDK):
         Shares the same per-user rate limiter as `/oauth-clients/*`
         (default 1000 req/min, `MAX_OAUTH_CLIENT_REQUESTS_PER_MINUTE`).
 
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
+
 
         If set, this operation will use `bearer_auth` from the global security.
 
@@ -243,19 +253,14 @@ class PersonalAccessTokens(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ListPatResponse, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["400", "403"], "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -277,9 +282,7 @@ class PersonalAccessTokens(BaseSDK):
         *,
         name: str,
         scopes: Optional[Iterable[str]] = None,
-        expiry_days: Optional[
-            Union[models.ExpiryDays, models.ExpiryDaysTypedDict]
-        ] = None,
+        expiry_days: Optional[models.ExpiryDays] = 30,
         knowledge_limit: Optional[
             Union[models.KnowledgeLimit, models.KnowledgeLimitTypedDict]
         ] = None,
@@ -299,9 +302,11 @@ class PersonalAccessTokens(BaseSDK):
         that org — the same signing, hashing, and revocation machinery as
         `/oauth2/token`, reused rather than duplicated.
 
-        `scopes` is validated against the org's configured `MCP_SCOPES`
-        env var, not the full role-aware OAuth-app scope catalog — a
-        non-admin can request any scope in that set.
+        `scopes` is validated against the caller's role, as for an OAuth app
+        the caller registers: a member may request any scope except the
+        admin-only ones, an org admin any scope. A scope from the stock
+        `MCP_SCOPES` list that the instance's `MCP_SCOPES` leaves out is
+        refused, so an operator can still narrow PATs that way.
 
         **Session only.** The bearer token must be the user's interactive
         session JWT. OAuth access tokens and personal access tokens
@@ -316,23 +321,26 @@ class PersonalAccessTokens(BaseSDK):
         If set, this operation will use `bearer_auth` from the global security.
 
         :param name: Label to help you recognize the token later
-        :param scopes: Scopes to grant, validated against the org's configured `MCP_SCOPES`
-            (not the full role-aware OAuth-app scope set). Defaults to every
-            scope in `MCP_SCOPES` if omitted.
+        :param scopes: Scopes to grant. Each must be one an OAuth app registered by the
+            caller may carry (admin-only scopes for org admins only), and not a
+            scope from the stock `MCP_SCOPES` list that the instance's
+            `MCP_SCOPES` leaves out. Defaults to the instance's `MCP_SCOPES`,
+            cut to those, if omitted.
 
-        :param expiry_days: Token lifetime. Defaults to `30` if omitted — a token minted
-            without an explicit choice shouldn't default to the longest
-            lifetime. `\"never\"` is stored as a ~100-year expiry (the
-            underlying schema field is required and TTL-indexed, so there's
-            no literal null option). Any other value, including `null` and the
-            string `\"30\"`, is a `400` validation error.
+        :param expiry_days: Token lifetime in days. Defaults to `30` if omitted. Any other
+            value, including `\"never\"`, `null` and the string `\"30\"`, is a
+            `400` validation error. Tokens created earlier keep the
+            expiry they were issued with.
 
         :param knowledge_limit: What a connected app may see: an OAuth app's limit is picked by its
             creator and holds for every user who connects it; a personal access
             token's by its owner. Search, chat, agent chat and every record read by
             id stay inside it, and inside the connecting user's own permissions.
             Omit it for everything the user can see. Sent, it must name at least one id and at
-            most 50 in all, since it is signed into every token the app gets.
+            most 50 in all, since it is signed into every token the app gets. A
+            personal access token's owner can change its limit later with
+            `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+            signed one, is then what the token can reach.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -408,15 +416,13 @@ class PersonalAccessTokens(BaseSDK):
         if utils.match_response(http_res, "201", "application/json"):
             return unmarshal_json_response(models.CreatePatResponse, http_res)
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -438,9 +444,7 @@ class PersonalAccessTokens(BaseSDK):
         *,
         name: str,
         scopes: Optional[Iterable[str]] = None,
-        expiry_days: Optional[
-            Union[models.ExpiryDays, models.ExpiryDaysTypedDict]
-        ] = None,
+        expiry_days: Optional[models.ExpiryDays] = 30,
         knowledge_limit: Optional[
             Union[models.KnowledgeLimit, models.KnowledgeLimitTypedDict]
         ] = None,
@@ -460,9 +464,11 @@ class PersonalAccessTokens(BaseSDK):
         that org — the same signing, hashing, and revocation machinery as
         `/oauth2/token`, reused rather than duplicated.
 
-        `scopes` is validated against the org's configured `MCP_SCOPES`
-        env var, not the full role-aware OAuth-app scope catalog — a
-        non-admin can request any scope in that set.
+        `scopes` is validated against the caller's role, as for an OAuth app
+        the caller registers: a member may request any scope except the
+        admin-only ones, an org admin any scope. A scope from the stock
+        `MCP_SCOPES` list that the instance's `MCP_SCOPES` leaves out is
+        refused, so an operator can still narrow PATs that way.
 
         **Session only.** The bearer token must be the user's interactive
         session JWT. OAuth access tokens and personal access tokens
@@ -477,23 +483,26 @@ class PersonalAccessTokens(BaseSDK):
         If set, this operation will use `bearer_auth` from the global security.
 
         :param name: Label to help you recognize the token later
-        :param scopes: Scopes to grant, validated against the org's configured `MCP_SCOPES`
-            (not the full role-aware OAuth-app scope set). Defaults to every
-            scope in `MCP_SCOPES` if omitted.
+        :param scopes: Scopes to grant. Each must be one an OAuth app registered by the
+            caller may carry (admin-only scopes for org admins only), and not a
+            scope from the stock `MCP_SCOPES` list that the instance's
+            `MCP_SCOPES` leaves out. Defaults to the instance's `MCP_SCOPES`,
+            cut to those, if omitted.
 
-        :param expiry_days: Token lifetime. Defaults to `30` if omitted — a token minted
-            without an explicit choice shouldn't default to the longest
-            lifetime. `\"never\"` is stored as a ~100-year expiry (the
-            underlying schema field is required and TTL-indexed, so there's
-            no literal null option). Any other value, including `null` and the
-            string `\"30\"`, is a `400` validation error.
+        :param expiry_days: Token lifetime in days. Defaults to `30` if omitted. Any other
+            value, including `\"never\"`, `null` and the string `\"30\"`, is a
+            `400` validation error. Tokens created earlier keep the
+            expiry they were issued with.
 
         :param knowledge_limit: What a connected app may see: an OAuth app's limit is picked by its
             creator and holds for every user who connects it; a personal access
             token's by its owner. Search, chat, agent chat and every record read by
             id stay inside it, and inside the connecting user's own permissions.
             Omit it for everything the user can see. Sent, it must name at least one id and at
-            most 50 in all, since it is signed into every token the app gets.
+            most 50 in all, since it is signed into every token the app gets. A
+            personal access token's owner can change its limit later with
+            `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+            signed one, is then what the token can reach.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -569,15 +578,13 @@ class PersonalAccessTokens(BaseSDK):
         if utils.match_response(http_res, "201", "application/json"):
             return unmarshal_json_response(models.CreatePatResponse, http_res)
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -604,12 +611,16 @@ class PersonalAccessTokens(BaseSDK):
     ) -> models.PatScopesListResponse:
         r"""List scopes available for a new personal access token
 
-        Returns the org's configured `MCP_SCOPES` as a flat array of scope
-        definitions, for populating the create-token scope picker. Unlike
-        `GET /oauth-clients/scopes`, this is **not** grouped by category and
-        **not** role-aware — every org member sees the same set, since PAT
-        scope selection isn't gated by admin status. The handler reads no query
+        Returns the scopes the caller may grant a new PAT as a flat array of
+        scope definitions, for populating the create-token scope picker: what
+        `GET /oauth-clients/scopes` offers the same caller (admin-only scopes
+        for org admins only), less `offline_access` (a PAT gets no refresh
+        token) and any stock `MCP_SCOPES` scope the instance's `MCP_SCOPES`
+        leaves out.
+        Unlike that route, it is **not** grouped by category. The handler reads no query
         parameters and ignores any that are sent.
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -674,19 +685,14 @@ class PersonalAccessTokens(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.PatScopesListResponse, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["400", "403"], "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -713,12 +719,16 @@ class PersonalAccessTokens(BaseSDK):
     ) -> models.PatScopesListResponse:
         r"""List scopes available for a new personal access token
 
-        Returns the org's configured `MCP_SCOPES` as a flat array of scope
-        definitions, for populating the create-token scope picker. Unlike
-        `GET /oauth-clients/scopes`, this is **not** grouped by category and
-        **not** role-aware — every org member sees the same set, since PAT
-        scope selection isn't gated by admin status. The handler reads no query
+        Returns the scopes the caller may grant a new PAT as a flat array of
+        scope definitions, for populating the create-token scope picker: what
+        `GET /oauth-clients/scopes` offers the same caller (admin-only scopes
+        for org admins only), less `offline_access` (a PAT gets no refresh
+        token) and any stock `MCP_SCOPES` scope the instance's `MCP_SCOPES`
+        leaves out.
+        Unlike that route, it is **not** grouped by category. The handler reads no query
         parameters and ignores any that are sent.
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -783,19 +793,298 @@ class PersonalAccessTokens(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.PatScopesListResponse, http_res)
-        if utils.match_response(http_res, "401", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["400", "403"], "application/json"):
+        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "500", "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = await utils.stream_to_text_async(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    def update_personal_access_token_knowledge_limit(
+        self,
+        *,
+        token_id: str,
+        knowledge_limit: Nullable[
+            Union[
+                models.UpdatePatKnowledgeLimitRequestKnowledgeLimit,
+                models.UpdatePatKnowledgeLimitRequestKnowledgeLimitTypedDict,
+            ]
+        ],
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.UpdatePatKnowledgeLimitResponse:
+        r"""Change what one of your own personal access tokens can see
+
+        Replaces the token's knowledge limit, scoped to
+        `{tokenId, clientId, callerUserId}`: a caller can only change their own
+        live (not revoked, not expired) token. The token and its secret stay
+        the same, so nothing that uses it needs updating. The new limit applies
+        from the token's next request, and never reaches more than the owner
+        can see. Send `null` to let the token see everything its owner can.
+
+        Session only, like every `/personal-access-tokens/*` route: a token can
+        never change its own limit.
+
+
+        If set, this operation will use `bearer_auth` from the global security.
+
+        :param token_id: Personal access token ID
+        :param knowledge_limit: What the token may see from now on, the same shape as
+            `KnowledgeLimit`, or `null` for everything its owner can see
+            (including sources added later). Sent, it must name at least one
+            id and at most 50 in all.
+
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.UpdatePersonalAccessTokenKnowledgeLimitRequest(
+            token_id=token_id,
+            body=models.UpdatePatKnowledgeLimitRequest(
+                knowledge_limit=utils.get_pydantic_model(
+                    knowledge_limit,
+                    Nullable[models.UpdatePatKnowledgeLimitRequestKnowledgeLimit],
+                ),
+            ),
+        )
+
+        req = self._build_request(
+            method="PATCH",
+            path="/personal-access-tokens/{tokenId}",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=True,
+            request_has_path_params=True,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            get_serialized_body=lambda: utils.serialize_request_body(
+                request.body,
+                False,
+                False,
+                "json",
+                models.UpdatePatKnowledgeLimitRequest,
+            ),
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = self.do_request(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="updatePersonalAccessTokenKnowledgeLimit",
+                oauth2_scopes=None,
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Personal Access Tokens"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(
+                models.UpdatePatKnowledgeLimitResponse, http_res
+            )
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404"], "application/json"
+        ):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.RateLimitErrorResponseData, http_res
+            )
+            raise errors.RateLimitErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "500", "application/json"):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "4XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+        if utils.match_response(http_res, "5XX", "*"):
+            http_res_text = utils.stream_to_text(http_res)
+            raise errors.PipeshubDefaultError(
+                "API error occurred", http_res, http_res_text
+            )
+
+        raise errors.PipeshubDefaultError("Unexpected response received", http_res)
+
+    async def update_personal_access_token_knowledge_limit_async(
+        self,
+        *,
+        token_id: str,
+        knowledge_limit: Nullable[
+            Union[
+                models.UpdatePatKnowledgeLimitRequestKnowledgeLimit,
+                models.UpdatePatKnowledgeLimitRequestKnowledgeLimitTypedDict,
+            ]
+        ],
+        retries: OptionalNullable[utils.RetryConfig] = UNSET,
+        server_url: Optional[str] = None,
+        timeout_ms: Optional[int] = None,
+        http_headers: Optional[Mapping[str, str]] = None,
+    ) -> models.UpdatePatKnowledgeLimitResponse:
+        r"""Change what one of your own personal access tokens can see
+
+        Replaces the token's knowledge limit, scoped to
+        `{tokenId, clientId, callerUserId}`: a caller can only change their own
+        live (not revoked, not expired) token. The token and its secret stay
+        the same, so nothing that uses it needs updating. The new limit applies
+        from the token's next request, and never reaches more than the owner
+        can see. Send `null` to let the token see everything its owner can.
+
+        Session only, like every `/personal-access-tokens/*` route: a token can
+        never change its own limit.
+
+
+        If set, this operation will use `bearer_auth` from the global security.
+
+        :param token_id: Personal access token ID
+        :param knowledge_limit: What the token may see from now on, the same shape as
+            `KnowledgeLimit`, or `null` for everything its owner can see
+            (including sources added later). Sent, it must name at least one
+            id and at most 50 in all.
+
+        :param retries: Override the default retry configuration for this method
+        :param server_url: Override the default server URL for this method
+        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+        :param http_headers: Additional headers to set or replace on requests.
+        """
+        base_url = None
+        url_variables = None
+        if timeout_ms is None:
+            timeout_ms = self.sdk_configuration.timeout_ms
+
+        if server_url is not None:
+            base_url = server_url
+        else:
+            base_url = self._get_url(base_url, url_variables)
+
+        request = models.UpdatePersonalAccessTokenKnowledgeLimitRequest(
+            token_id=token_id,
+            body=models.UpdatePatKnowledgeLimitRequest(
+                knowledge_limit=utils.get_pydantic_model(
+                    knowledge_limit,
+                    Nullable[models.UpdatePatKnowledgeLimitRequestKnowledgeLimit],
+                ),
+            ),
+        )
+
+        req = self._build_request_async(
+            method="PATCH",
+            path="/personal-access-tokens/{tokenId}",
+            base_url=base_url,
+            url_variables=url_variables,
+            request=request,
+            request_body_required=True,
+            request_has_path_params=True,
+            request_has_query_params=True,
+            user_agent_header="user-agent",
+            accept_header_value="application/json",
+            http_headers=http_headers,
+            security=self.sdk_configuration.security,
+            get_serialized_body=lambda: utils.serialize_request_body(
+                request.body,
+                False,
+                False,
+                "json",
+                models.UpdatePatKnowledgeLimitRequest,
+            ),
+            allow_empty_value=None,
+            allowed_fields=["bearer_auth"],
+            timeout_ms=timeout_ms,
+        )
+
+        if retries == UNSET:
+            if self.sdk_configuration.retry_config is not UNSET:
+                retries = self.sdk_configuration.retry_config
+
+        retry_config = None
+        if isinstance(retries, utils.RetryConfig):
+            retry_config = (retries, ["429", "500", "502", "503", "504"])
+
+        http_res = await self.do_request_async(
+            hook_ctx=HookContext(
+                config=self.sdk_configuration,
+                base_url=base_url or "",
+                operation_id="updatePersonalAccessTokenKnowledgeLimit",
+                oauth2_scopes=None,
+                security_source=get_security_from_env(
+                    self.sdk_configuration.security, models.Security
+                ),
+                tags=["Personal Access Tokens"],
+                extensions=None,
+            ),
+            request=req,
+            is_error_status_code=lambda c: utils.match_status_codes(["4XX", "5XX"], c),
+            retry_config=retry_config,
+        )
+
+        response_data: Any = None
+        if utils.match_response(http_res, "200", "application/json"):
+            return unmarshal_json_response(
+                models.UpdatePatKnowledgeLimitResponse, http_res
+            )
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404"], "application/json"
+        ):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.RateLimitErrorResponseData, http_res
+            )
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -831,6 +1120,8 @@ class PersonalAccessTokens(BaseSDK):
         token's next verification attempt fails, including one already in
         flight.
 
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
+
 
         If set, this operation will use `bearer_auth` from the global security.
 
@@ -914,19 +1205,16 @@ class PersonalAccessTokens(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.RevokePatResponse, http_res)
-        if utils.match_response(http_res, ["400", "403"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["401", "404"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -962,6 +1250,8 @@ class PersonalAccessTokens(BaseSDK):
         token's next verification attempt fails, including one already in
         flight.
 
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
+
 
         If set, this operation will use `bearer_auth` from the global security.
 
@@ -1045,19 +1335,16 @@ class PersonalAccessTokens(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.RevokePatResponse, http_res)
-        if utils.match_response(http_res, ["400", "403"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["401", "404"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1087,7 +1374,8 @@ class PersonalAccessTokens(BaseSDK):
         r"""Admin: list every active personal access token in the org
 
         Lists every active personal access token across every member of the
-        org, paginated, with each token's owner attached (including owners
+        org, and the unexpired ones that stopped working when their owner was
+        removed (`isRevoked: true`), paginated, with each token's owner attached (including owners
         who've since been deleted from the org — see `ownerDeleted` on
         `AdminPatListItem`). For incident response: a departed employee or a
         compromised laptop, where only the token's own creator could
@@ -1100,6 +1388,8 @@ class PersonalAccessTokens(BaseSDK):
         `403` even for an invalid `page` or `limit`. Query parameters other than
         `page` and `limit` are ignored. A page past the end answers `200` with an
         empty `data` array.
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -1173,15 +1463,13 @@ class PersonalAccessTokens(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.AdminPatListResponse, http_res)
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1211,7 +1499,8 @@ class PersonalAccessTokens(BaseSDK):
         r"""Admin: list every active personal access token in the org
 
         Lists every active personal access token across every member of the
-        org, paginated, with each token's owner attached (including owners
+        org, and the unexpired ones that stopped working when their owner was
+        removed (`isRevoked: true`), paginated, with each token's owner attached (including owners
         who've since been deleted from the org — see `ownerDeleted` on
         `AdminPatListItem`). For incident response: a departed employee or a
         compromised laptop, where only the token's own creator could
@@ -1224,6 +1513,8 @@ class PersonalAccessTokens(BaseSDK):
         `403` even for an invalid `page` or `limit`. Query parameters other than
         `page` and `limit` are ignored. A page past the end answers `200` with an
         empty `data` array.
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -1297,15 +1588,13 @@ class PersonalAccessTokens(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.AdminPatListResponse, http_res)
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1340,6 +1629,11 @@ class PersonalAccessTokens(BaseSDK):
         privileges (`userAdminCheck`); a non-admin caller gets `403`
         (`ForbiddenError`), same as `GET /personal-access-tokens/admin`.
 
+        A token that stopped working when its owner was removed (`isRevoked: true`
+        in that list) leaves the list.
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
+
 
         If set, this operation will use `bearer_auth` from the global security.
 
@@ -1426,15 +1720,13 @@ class PersonalAccessTokens(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -1468,6 +1760,11 @@ class PersonalAccessTokens(BaseSDK):
         `DELETE /personal-access-tokens/{tokenId}`. Requires org-admin
         privileges (`userAdminCheck`); a non-admin caller gets `403`
         (`ForbiddenError`), same as `GET /personal-access-tokens/admin`.
+
+        A token that stopped working when its owner was removed (`isRevoked: true`
+        in that list) leaves the list.
+
+        Needs an interactive user session: an OAuth access token or a personal access token gets `403`.
 
 
         If set, this operation will use `bearer_auth` from the global security.
@@ -1555,15 +1852,13 @@ class PersonalAccessTokens(BaseSDK):
         if utils.match_response(
             http_res, ["400", "401", "403", "404"], "application/json"
         ):
-            response_data = unmarshal_json_response(
-                errors.ApplicationJSONErrorResponseData, http_res
-            )
-            raise errors.ApplicationJSONErrorResponse(response_data, http_res)
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "429", "application/json"):
             response_data = unmarshal_json_response(
-                errors.OAuthClientManagementRateLimitErrorData, http_res
+                errors.RateLimitErrorResponseData, http_res
             )
-            raise errors.OAuthClientManagementRateLimitError(response_data, http_res)
+            raise errors.RateLimitErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "500", "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)

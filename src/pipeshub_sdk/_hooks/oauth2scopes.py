@@ -11,6 +11,10 @@ class OAuth2Scope(str, Enum):
     OAuth tokens are Bearer JWTs — use the same Authorization header as regular tokens.
     For **client_credentials**, machine JWTs may use `userId === client_id`; the Node gateway resolves the application's token identity — the service account it is pointed at, or its creator for an application registered before that was required — see **OAuth Provider** tag.
 
+    A `401` refuses the token: get a new one. A `5xx` while PipesHub checks
+    the token (`500`, `503` with `Retry-After` when the store sends it,
+    `504`) is not a refusal: keep the token and retry.
+
     """
 
     OPENID = "openid"
@@ -130,11 +134,14 @@ class OAuth2Scope(str, Enum):
     CODE_READ = "code:read"
     r"""Read indexed code repositories and their code graph"""
 
+    CODE_WRITE = "code:write"
+    r"""Push local repositories to be indexed into the code graph"""
+
     CONFIG_READ = "config:read"
     r"""Read system configuration"""
 
-    CONFIG_WRITE = "config:write"
-    r"""Update system configuration"""
+    DATA_EXPLORER_READ = "data_explorer:read"
+    r"""Read the organization's raw stored data in the data explorer"""
 
     CRAWL_READ = "crawl:read"
     r"""Read crawling jobs"""
@@ -147,6 +154,18 @@ class OAuth2Scope(str, Enum):
 
     SKILL_WRITE = "skill:write"
     r"""Create and manage custom agent skills"""
+
+    PROMPT_READ = "prompt:read"
+    r"""Read saved and published prompts"""
+
+    PROMPT_WRITE = "prompt:write"
+    r"""Create and manage saved prompts"""
+
+    NOTIFICATION_READ = "notification:read"
+    r"""Read your notifications"""
+
+    NOTIFICATION_WRITE = "notification:write"
+    r"""Mark your notifications as read, archive and remove them"""
 
     MCP_READ = "mcp:read"
     r"""Read MCP servers and their tools"""

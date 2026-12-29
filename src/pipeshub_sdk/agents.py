@@ -7,7 +7,7 @@ from pipeshub_sdk._hooks import HookContext
 from pipeshub_sdk.types import OptionalNullable, UNSET
 from pipeshub_sdk.utils import eventstreaming, get_security_from_env
 from pipeshub_sdk.utils.unmarshal_json_response import unmarshal_json_response
-from typing import Any, Iterable, List, Mapping, Optional, Union
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
 
 
 class Agents(BaseSDK):
@@ -29,6 +29,8 @@ class Agents(BaseSDK):
         r"""List agents
 
         Retrieve a paginated list of agents available to the authenticated user.
+        A connected app with a knowledge limit is shown a knowledge source outside its limit by its id,
+        without its name or the titles of its folders and files.
 
         **Overview**
 
@@ -53,9 +55,8 @@ class Agents(BaseSDK):
         :param limit: Maximum number of agents to return in the current page.
         :param search: Case-insensitive search across agent name, description, and tags.
             Leading/trailing whitespace is trimmed; a blank value is refused with
-            `VALIDATION_ERROR`, and so is a printf-style format specifier (`%s`,
-            `%x`, ...). Markup (HTML tags, `javascript:`, event handlers) is
-            refused with `HTTP_BAD_REQUEST` by the sanitizer every route runs.
+            `VALIDATION_ERROR`. Any other text is taken as it is, `<b>` or `50 %x`
+            included.
 
         :param sort_by: Backend sort field. Leading/trailing whitespace is trimmed and a blank
             value is refused. Any other value is accepted. Common value is
@@ -134,7 +135,9 @@ class Agents(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -166,6 +169,8 @@ class Agents(BaseSDK):
         r"""List agents
 
         Retrieve a paginated list of agents available to the authenticated user.
+        A connected app with a knowledge limit is shown a knowledge source outside its limit by its id,
+        without its name or the titles of its folders and files.
 
         **Overview**
 
@@ -190,9 +195,8 @@ class Agents(BaseSDK):
         :param limit: Maximum number of agents to return in the current page.
         :param search: Case-insensitive search across agent name, description, and tags.
             Leading/trailing whitespace is trimmed; a blank value is refused with
-            `VALIDATION_ERROR`, and so is a printf-style format specifier (`%s`,
-            `%x`, ...). Markup (HTML tags, `javascript:`, event handlers) is
-            refused with `HTTP_BAD_REQUEST` by the sanitizer every route runs.
+            `VALIDATION_ERROR`. Any other text is taken as it is, `<b>` or `50 %x`
+            included.
 
         :param sort_by: Backend sort field. Leading/trailing whitespace is trimmed and a blank
             value is refused. Any other value is accepted. Common value is
@@ -271,7 +275,9 @@ class Agents(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -340,6 +346,20 @@ class Agents(BaseSDK):
         ] = UNSET,
         api_toolset_tools: Optional[Iterable[str]] = None,
         send_user_context: Optional[bool] = True,
+        engine_profile: OptionalNullable[
+            Union[models_.AgentEngineProfile, models_.AgentEngineProfileTypedDict]
+        ] = UNSET,
+        model_account_id: OptionalNullable[str] = UNSET,
+        role_models: Optional[
+            Union[
+                Mapping[str, models_.AgentRoleModels],
+                Mapping[str, models_.AgentRoleModelsTypedDict],
+            ]
+        ] = None,
+        gates: OptionalNullable[
+            Union[models_.AgentRunGates, models_.AgentRunGatesTypedDict]
+        ] = UNSET,
+        environment: OptionalNullable[Mapping[str, Any]] = UNSET,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -347,77 +367,144 @@ class Agents(BaseSDK):
     ) -> models_.AgentCreateResponse:
         r"""Create agent
 
-        Create a new custom AI agent.
+            Create a new custom AI agent.
 
-        **Overview:**
-        Agents are specialized AI assistants configured for specific tasks.
-        They can have custom system prompts, access to specific tools, and
-        be limited to certain knowledge bases.
+            A connected app with a knowledge limit can attach only knowledge its limit covers; any other
+            source is a 400, as one that does not exist is.
 
-        **Agent Configuration:**
-        - **System prompt:** Instructions that define agent behavior
-        - **Tools:** Capabilities like web search, code execution, etc.
-        - **Knowledge bases:** Data sources the agent can access
-        - **Model config:** AI model settings (temperature, max tokens)
+            **Overview:**
+            Agents are specialized AI assistants configured for specific tasks.
+            They can have custom system prompts, access to specific tools, and
+            be limited to certain knowledge bases.
 
-        **Use Cases:**
-        - Customer support bot with product knowledge
-        - Code review assistant with repository access
-        - HR assistant with policy documents
+            **Agent Configuration:**
+            - **System prompt:** Instructions that define agent behavior
+            - **Tools:** Capabilities like web search, code execution, etc.
+            - **Knowledge bases:** Data sources the agent can access
+            - **Model config:** AI model settings (temperature, max tokens)
+
+            **Use Cases:**
+            - Customer support bot with product knowledge
+            - Code review assistant with repository access
+            - HR assistant with policy documents
+
+            **Scope:** `agent:write`. The default scope set of a new personal access token leaves it
+            out; ask for it when creating the token.
 
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+            If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
-        :param name: Agent display name. Surrounding whitespace is trimmed; a blank name is
-            refused with `400` (`VALIDATION_ERROR`, \"Name is required\").
+            :param name: Agent display name. Surrounding whitespace is trimmed; a blank name is
+                refused with `400` (`VALIDATION_ERROR`, \"Name is required\").
 
-        :param description: What the agent does
-        :param start_message: Initial greeting shown when conversation starts
-        :param system_prompt: System instructions for the agent
-        :param instructions: Additional agent execution instructions
-        :param models: Agent model configuration entries. Optional — an agent created without
-            any models (an empty array or an omitted field) uses the organization's
-            default LLM at chat time. A non-empty list must hold at least one object
-            entry with `isReasoning: true`; otherwise the gateway answers `400`
-            (`VALIDATION_ERROR` on `models`, \"At least one reasoning model is
-            required\").
+            :param description: What the agent does
+            :param start_message: Initial greeting shown when conversation starts
+            :param system_prompt: System instructions for the agent
+            :param instructions: Additional agent execution instructions
+            :param models: Agent model configuration entries. Optional — an agent created without
+                any models (an empty array or an omitted field) uses the organization's
+                default LLM at chat time. A non-empty list must hold at least one object
+                entry with `isReasoning: true`; otherwise the gateway answers `400`
+                (`VALIDATION_ERROR` on `models`, \"At least one reasoning model is
+                required\").
 
-        :param tags:
-        :param share_with_org: Share agent with the organization
-        :param is_service_account: Create the agent as a service-account agent
-        :param service_account_user_id: The `userId` of the service account this agent should search
-            knowledge as, as returned by the service accounts API. Only valid
-            on a service-account agent: sending it without `isServiceAccount`
-            is refused rather than ignored, so a request cannot quietly create
-            an agent that searches as its creator. Omit it and the agent
-            searches as its creator.
-            Whitespace around it is removed first; 1-128 characters.
+            :param tags:
+            :param share_with_org: Share agent with the organization
+            :param is_service_account: Create the agent as a service-account agent
+            :param service_account_user_id: The `userId` of the service account this agent should search
+                knowledge as, as returned by the service accounts API. Only valid
+                on a service-account agent: sending it without `isServiceAccount`
+                is refused rather than ignored, so a request cannot quietly create
+                an agent that searches as its creator. Omit it and the agent
+                searches as its creator.
+                Whitespace around it is removed first; 1-128 characters.
 
-        :param toolsets: Toolsets attached to the agent (instance-aware)
-        :param knowledge: Knowledge sources connected to the agent
-        :param skills: Existing skills to assign to the agent
-        :param mcp_servers: MCP server instances attached to the agent. Two entries with the same
-            `typeId` are refused with `400` (`VALIDATION_ERROR` on
-            `mcpServers.<index>.typeId`); entries without a `typeId` are exempt.
-            The instance is not looked up when the agent is saved.
+            :param toolsets: Toolsets attached to the agent (instance-aware)
+            :param knowledge: Knowledge sources connected to the agent
+            :param skills: Existing skills to assign to the agent
+            :param mcp_servers: MCP server instances attached to the agent. Two entries with the same
+                `typeId` are refused with `400` (`VALIDATION_ERROR` on
+                `mcpServers.<index>.typeId`); entries without a `typeId` are exempt.
+                The instance is not looked up when the agent is saved.
 
-        :param web_search: Web-search attachment for an agent. Accepts a provider string, an object
-            with at least a `provider` field, or `null`. The provider string and
-            `provider` are trimmed; an empty or blank value is refused with `400`.
+            :param web_search: Web-search attachment for an agent. Accepts a provider string, an object
+                with at least a `provider` field, or `null`. The provider string and
+                `provider` are trimmed; an empty or blank value is refused with `400`.
 
-        :param default_reasoning_effort: Agent-level reasoning effort used when a chat request omits its own.
-        :param api_toolset_tools: API toolset operations the agent may call, each `<toolsetId>:<operation>`
-            (see `/api-toolsets`). A service-account agent may only use toolsets with a
-            shared credential.
+            :param default_reasoning_effort: Agent-level reasoning effort used when a chat request omits its own.
+            :param api_toolset_tools: API toolset operations the agent may call, each `<toolsetId>:<operation>`
+                (see `/api-toolsets`). A service-account agent may only use toolsets with a
+                shared credential.
 
-        :param send_user_context: When true (default), include the current user's name, email, and
-            organization in this agent's system prompt. When false, omit that
-            profile data.
+            :param send_user_context: When true (default), include the current user's name, email, and
+                organization in this agent's system prompt. When false, omit that
+                profile data.
 
-        :param retries: Override the default retry configuration for this method
-        :param server_url: Override the default server URL for this method
-        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
-        :param http_headers: Additional headers to set or replace on requests.
+            :param engine_profile: Makes the agent run on an engine with this narrowing of the org's
+                engine profile (absent or null: the agent's own loop). Checked on
+                write: an invalid narrowing is refused 400 `ENGINE_PROFILE_INVALID`,
+                one that asks for more than the org's ceiling 400
+                `ENGINE_PROFILE_WIDENING` naming the dimension, and an unreadable
+                ceiling 503. Every run checks it again at admission, and a run whose
+                engine has no image the sandbox broker can find or pull is refused 409
+                `AGENT_HARNESS_ENGINE_UNAVAILABLE`.
+
+            :param model_account_id: The organization cloud account (`cloud/<id>`) the agent's engine runs
+                use; only on an agent whose `engineProfile` admits `org_cloud`
+                (otherwise 400 `MODEL_ACCOUNT_INVALID`).
+
+            :param role_models: The model each sub-agent role calls (MA1), by role key (`^[a-z0-9][a-z0-9_.-]{0,63}
+
+        def create_agent(
+            self, *,
+            name: str,
+            description: Optional[str] = None,
+            start_message: Optional[str] = None,
+            system_prompt: Optional[str] = None,
+            instructions: Optional[str] = None,
+            models: Optional[Union[Iterable[models_.AgentCreateModelEntryUnion], Iterable[models_.AgentCreateModelEntryUnionTypedDict]]] = None,
+            tags: Optional[Iterable[str]] = None,
+            share_with_org: Optional[bool] = False,
+            is_service_account: Optional[bool] = False,
+            service_account_user_id: Optional[str] = None,
+            toolsets: Optional[Union[Iterable[models_.AgentCreateToolset], Iterable[models_.AgentCreateToolsetTypedDict]]] = None,
+            knowledge: Optional[Union[Iterable[models_.AgentCreateKnowledge], Iterable[models_.AgentCreateKnowledgeTypedDict]]] = None,
+            skills: Optional[Union[Iterable[models_.AgentSkillAssignment], Iterable[models_.AgentSkillAssignmentTypedDict]]] = None,
+            mcp_servers: Optional[Union[Iterable[models_.AgentMcpServerRef], Iterable[models_.AgentMcpServerRefTypedDict]]] = None,
+            web_search: OptionalNullable[Union[models_.AgentCreateWebSearchUnion, models_.AgentCreateWebSearchUnionTypedDict]] = UNSET,
+            default_reasoning_effort: OptionalNullable[models_.AgentCreateRequestDefaultReasoningEffort] = UNSET,
+            api_toolset_tools: Optional[Iterable[str]] = None,
+            send_user_context: Optional[bool] = True,
+            engine_profile: OptionalNullable[Union[models_.AgentEngineProfile, models_.AgentEngineProfileTypedDict]] = UNSET,
+            model_account_id: OptionalNullable[str] = UNSET,
+            role_models: Optional[Union[Mapping[str, models_.AgentRoleModels], Mapping[str, models_.AgentRoleModelsTypedDict]]] = None,
+            gates: OptionalNullable[Union[models_.AgentRunGates, models_.AgentRunGatesTypedDict]] = UNSET,
+            environment: OptionalNullable[Mapping[str, Any]] = UNSET,
+            retries: OptionalNullable[utils.RetryConfig] = UNSET,
+            server_url: Optional[str] = None,
+            timeout_ms: Optional[int] = None,
+            http_headers: Optional[Mapping[str, str]] = None
+        ) -> models_.AgentCreateResponse:
+            ). A spawn is looked
+                up under the domain agent it runs as, then its role, then `default`; a role without an entry calls its
+                parent's model. Each entry must be a configured LLM (otherwise 400). An empty object clears them.
+
+            :param gates: WP-31 D: the agent's own run gates (\"Safety and checks\" in its builder), held to every run of it and versioned
+                with it. `planApproval` and `verify` as a turn's `TurnRunGates` take them; a dry run is a per-turn choice and
+                is refused here (400 `GATES_DRY_RUN`), as is any other value that does not read as gates (400
+                `GATES_INVALID`). Admission merges them with a turn's own: a gate only narrows, so a turn can add one but
+                never drop the agent's. An agent with gates is not run on today's loop (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`). An empty
+                object or null clears them.
+
+            :param environment: C20.18: what the agent's workspace needs before an engine run starts (the builder's Environment section):
+                setup steps and settings, or a repository's devcontainer.json. Stored with the agent and versioned with it;
+                `{}` or null clears it. Checked by the agents module on write: a value that does not read as an environment,
+                a setting that looks like a secret or one PipesHub sets itself is refused 400 `ENVIRONMENT_INVALID`.
+
+            :param retries: Override the default retry configuration for this method
+            :param server_url: Override the default server URL for this method
+            :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+            :param http_headers: Additional headers to set or replace on requests.
         """
         base_url = None
         url_variables = None
@@ -460,6 +547,17 @@ class Agents(BaseSDK):
             default_reasoning_effort=default_reasoning_effort,
             api_toolset_tools=utils.unmarshal(api_toolset_tools, Optional[List[str]]),
             send_user_context=send_user_context,
+            engine_profile=utils.get_pydantic_model(
+                engine_profile, OptionalNullable[models_.AgentEngineProfile]
+            ),
+            model_account_id=model_account_id,
+            role_models=utils.get_pydantic_model(
+                role_models, Optional[Dict[str, models_.AgentRoleModels]]
+            ),
+            gates=utils.get_pydantic_model(
+                gates, OptionalNullable[models_.AgentRunGates]
+            ),
+            environment=utils.unmarshal(environment, OptionalNullable[Dict[str, Any]]),
         )
 
         req = self._build_request(
@@ -514,7 +612,7 @@ class Agents(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -583,6 +681,20 @@ class Agents(BaseSDK):
         ] = UNSET,
         api_toolset_tools: Optional[Iterable[str]] = None,
         send_user_context: Optional[bool] = True,
+        engine_profile: OptionalNullable[
+            Union[models_.AgentEngineProfile, models_.AgentEngineProfileTypedDict]
+        ] = UNSET,
+        model_account_id: OptionalNullable[str] = UNSET,
+        role_models: Optional[
+            Union[
+                Mapping[str, models_.AgentRoleModels],
+                Mapping[str, models_.AgentRoleModelsTypedDict],
+            ]
+        ] = None,
+        gates: OptionalNullable[
+            Union[models_.AgentRunGates, models_.AgentRunGatesTypedDict]
+        ] = UNSET,
+        environment: OptionalNullable[Mapping[str, Any]] = UNSET,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -590,77 +702,144 @@ class Agents(BaseSDK):
     ) -> models_.AgentCreateResponse:
         r"""Create agent
 
-        Create a new custom AI agent.
+            Create a new custom AI agent.
 
-        **Overview:**
-        Agents are specialized AI assistants configured for specific tasks.
-        They can have custom system prompts, access to specific tools, and
-        be limited to certain knowledge bases.
+            A connected app with a knowledge limit can attach only knowledge its limit covers; any other
+            source is a 400, as one that does not exist is.
 
-        **Agent Configuration:**
-        - **System prompt:** Instructions that define agent behavior
-        - **Tools:** Capabilities like web search, code execution, etc.
-        - **Knowledge bases:** Data sources the agent can access
-        - **Model config:** AI model settings (temperature, max tokens)
+            **Overview:**
+            Agents are specialized AI assistants configured for specific tasks.
+            They can have custom system prompts, access to specific tools, and
+            be limited to certain knowledge bases.
 
-        **Use Cases:**
-        - Customer support bot with product knowledge
-        - Code review assistant with repository access
-        - HR assistant with policy documents
+            **Agent Configuration:**
+            - **System prompt:** Instructions that define agent behavior
+            - **Tools:** Capabilities like web search, code execution, etc.
+            - **Knowledge bases:** Data sources the agent can access
+            - **Model config:** AI model settings (temperature, max tokens)
+
+            **Use Cases:**
+            - Customer support bot with product knowledge
+            - Code review assistant with repository access
+            - HR assistant with policy documents
+
+            **Scope:** `agent:write`. The default scope set of a new personal access token leaves it
+            out; ask for it when creating the token.
 
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+            If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
-        :param name: Agent display name. Surrounding whitespace is trimmed; a blank name is
-            refused with `400` (`VALIDATION_ERROR`, \"Name is required\").
+            :param name: Agent display name. Surrounding whitespace is trimmed; a blank name is
+                refused with `400` (`VALIDATION_ERROR`, \"Name is required\").
 
-        :param description: What the agent does
-        :param start_message: Initial greeting shown when conversation starts
-        :param system_prompt: System instructions for the agent
-        :param instructions: Additional agent execution instructions
-        :param models: Agent model configuration entries. Optional — an agent created without
-            any models (an empty array or an omitted field) uses the organization's
-            default LLM at chat time. A non-empty list must hold at least one object
-            entry with `isReasoning: true`; otherwise the gateway answers `400`
-            (`VALIDATION_ERROR` on `models`, \"At least one reasoning model is
-            required\").
+            :param description: What the agent does
+            :param start_message: Initial greeting shown when conversation starts
+            :param system_prompt: System instructions for the agent
+            :param instructions: Additional agent execution instructions
+            :param models: Agent model configuration entries. Optional — an agent created without
+                any models (an empty array or an omitted field) uses the organization's
+                default LLM at chat time. A non-empty list must hold at least one object
+                entry with `isReasoning: true`; otherwise the gateway answers `400`
+                (`VALIDATION_ERROR` on `models`, \"At least one reasoning model is
+                required\").
 
-        :param tags:
-        :param share_with_org: Share agent with the organization
-        :param is_service_account: Create the agent as a service-account agent
-        :param service_account_user_id: The `userId` of the service account this agent should search
-            knowledge as, as returned by the service accounts API. Only valid
-            on a service-account agent: sending it without `isServiceAccount`
-            is refused rather than ignored, so a request cannot quietly create
-            an agent that searches as its creator. Omit it and the agent
-            searches as its creator.
-            Whitespace around it is removed first; 1-128 characters.
+            :param tags:
+            :param share_with_org: Share agent with the organization
+            :param is_service_account: Create the agent as a service-account agent
+            :param service_account_user_id: The `userId` of the service account this agent should search
+                knowledge as, as returned by the service accounts API. Only valid
+                on a service-account agent: sending it without `isServiceAccount`
+                is refused rather than ignored, so a request cannot quietly create
+                an agent that searches as its creator. Omit it and the agent
+                searches as its creator.
+                Whitespace around it is removed first; 1-128 characters.
 
-        :param toolsets: Toolsets attached to the agent (instance-aware)
-        :param knowledge: Knowledge sources connected to the agent
-        :param skills: Existing skills to assign to the agent
-        :param mcp_servers: MCP server instances attached to the agent. Two entries with the same
-            `typeId` are refused with `400` (`VALIDATION_ERROR` on
-            `mcpServers.<index>.typeId`); entries without a `typeId` are exempt.
-            The instance is not looked up when the agent is saved.
+            :param toolsets: Toolsets attached to the agent (instance-aware)
+            :param knowledge: Knowledge sources connected to the agent
+            :param skills: Existing skills to assign to the agent
+            :param mcp_servers: MCP server instances attached to the agent. Two entries with the same
+                `typeId` are refused with `400` (`VALIDATION_ERROR` on
+                `mcpServers.<index>.typeId`); entries without a `typeId` are exempt.
+                The instance is not looked up when the agent is saved.
 
-        :param web_search: Web-search attachment for an agent. Accepts a provider string, an object
-            with at least a `provider` field, or `null`. The provider string and
-            `provider` are trimmed; an empty or blank value is refused with `400`.
+            :param web_search: Web-search attachment for an agent. Accepts a provider string, an object
+                with at least a `provider` field, or `null`. The provider string and
+                `provider` are trimmed; an empty or blank value is refused with `400`.
 
-        :param default_reasoning_effort: Agent-level reasoning effort used when a chat request omits its own.
-        :param api_toolset_tools: API toolset operations the agent may call, each `<toolsetId>:<operation>`
-            (see `/api-toolsets`). A service-account agent may only use toolsets with a
-            shared credential.
+            :param default_reasoning_effort: Agent-level reasoning effort used when a chat request omits its own.
+            :param api_toolset_tools: API toolset operations the agent may call, each `<toolsetId>:<operation>`
+                (see `/api-toolsets`). A service-account agent may only use toolsets with a
+                shared credential.
 
-        :param send_user_context: When true (default), include the current user's name, email, and
-            organization in this agent's system prompt. When false, omit that
-            profile data.
+            :param send_user_context: When true (default), include the current user's name, email, and
+                organization in this agent's system prompt. When false, omit that
+                profile data.
 
-        :param retries: Override the default retry configuration for this method
-        :param server_url: Override the default server URL for this method
-        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
-        :param http_headers: Additional headers to set or replace on requests.
+            :param engine_profile: Makes the agent run on an engine with this narrowing of the org's
+                engine profile (absent or null: the agent's own loop). Checked on
+                write: an invalid narrowing is refused 400 `ENGINE_PROFILE_INVALID`,
+                one that asks for more than the org's ceiling 400
+                `ENGINE_PROFILE_WIDENING` naming the dimension, and an unreadable
+                ceiling 503. Every run checks it again at admission, and a run whose
+                engine has no image the sandbox broker can find or pull is refused 409
+                `AGENT_HARNESS_ENGINE_UNAVAILABLE`.
+
+            :param model_account_id: The organization cloud account (`cloud/<id>`) the agent's engine runs
+                use; only on an agent whose `engineProfile` admits `org_cloud`
+                (otherwise 400 `MODEL_ACCOUNT_INVALID`).
+
+            :param role_models: The model each sub-agent role calls (MA1), by role key (`^[a-z0-9][a-z0-9_.-]{0,63}
+
+        async def create_agent_async(
+            self, *,
+            name: str,
+            description: Optional[str] = None,
+            start_message: Optional[str] = None,
+            system_prompt: Optional[str] = None,
+            instructions: Optional[str] = None,
+            models: Optional[Union[Iterable[models_.AgentCreateModelEntryUnion], Iterable[models_.AgentCreateModelEntryUnionTypedDict]]] = None,
+            tags: Optional[Iterable[str]] = None,
+            share_with_org: Optional[bool] = False,
+            is_service_account: Optional[bool] = False,
+            service_account_user_id: Optional[str] = None,
+            toolsets: Optional[Union[Iterable[models_.AgentCreateToolset], Iterable[models_.AgentCreateToolsetTypedDict]]] = None,
+            knowledge: Optional[Union[Iterable[models_.AgentCreateKnowledge], Iterable[models_.AgentCreateKnowledgeTypedDict]]] = None,
+            skills: Optional[Union[Iterable[models_.AgentSkillAssignment], Iterable[models_.AgentSkillAssignmentTypedDict]]] = None,
+            mcp_servers: Optional[Union[Iterable[models_.AgentMcpServerRef], Iterable[models_.AgentMcpServerRefTypedDict]]] = None,
+            web_search: OptionalNullable[Union[models_.AgentCreateWebSearchUnion, models_.AgentCreateWebSearchUnionTypedDict]] = UNSET,
+            default_reasoning_effort: OptionalNullable[models_.AgentCreateRequestDefaultReasoningEffort] = UNSET,
+            api_toolset_tools: Optional[Iterable[str]] = None,
+            send_user_context: Optional[bool] = True,
+            engine_profile: OptionalNullable[Union[models_.AgentEngineProfile, models_.AgentEngineProfileTypedDict]] = UNSET,
+            model_account_id: OptionalNullable[str] = UNSET,
+            role_models: Optional[Union[Mapping[str, models_.AgentRoleModels], Mapping[str, models_.AgentRoleModelsTypedDict]]] = None,
+            gates: OptionalNullable[Union[models_.AgentRunGates, models_.AgentRunGatesTypedDict]] = UNSET,
+            environment: OptionalNullable[Mapping[str, Any]] = UNSET,
+            retries: OptionalNullable[utils.RetryConfig] = UNSET,
+            server_url: Optional[str] = None,
+            timeout_ms: Optional[int] = None,
+            http_headers: Optional[Mapping[str, str]] = None
+        ) -> models_.AgentCreateResponse:
+            ). A spawn is looked
+                up under the domain agent it runs as, then its role, then `default`; a role without an entry calls its
+                parent's model. Each entry must be a configured LLM (otherwise 400). An empty object clears them.
+
+            :param gates: WP-31 D: the agent's own run gates (\"Safety and checks\" in its builder), held to every run of it and versioned
+                with it. `planApproval` and `verify` as a turn's `TurnRunGates` take them; a dry run is a per-turn choice and
+                is refused here (400 `GATES_DRY_RUN`), as is any other value that does not read as gates (400
+                `GATES_INVALID`). Admission merges them with a turn's own: a gate only narrows, so a turn can add one but
+                never drop the agent's. An agent with gates is not run on today's loop (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`). An empty
+                object or null clears them.
+
+            :param environment: C20.18: what the agent's workspace needs before an engine run starts (the builder's Environment section):
+                setup steps and settings, or a repository's devcontainer.json. Stored with the agent and versioned with it;
+                `{}` or null clears it. Checked by the agents module on write: a value that does not read as an environment,
+                a setting that looks like a secret or one PipesHub sets itself is refused 400 `ENVIRONMENT_INVALID`.
+
+            :param retries: Override the default retry configuration for this method
+            :param server_url: Override the default server URL for this method
+            :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+            :param http_headers: Additional headers to set or replace on requests.
         """
         base_url = None
         url_variables = None
@@ -703,6 +882,17 @@ class Agents(BaseSDK):
             default_reasoning_effort=default_reasoning_effort,
             api_toolset_tools=utils.unmarshal(api_toolset_tools, Optional[List[str]]),
             send_user_context=send_user_context,
+            engine_profile=utils.get_pydantic_model(
+                engine_profile, OptionalNullable[models_.AgentEngineProfile]
+            ),
+            model_account_id=model_account_id,
+            role_models=utils.get_pydantic_model(
+                role_models, Optional[Dict[str, models_.AgentRoleModels]]
+            ),
+            gates=utils.get_pydantic_model(
+                gates, OptionalNullable[models_.AgentRunGates]
+            ),
+            environment=utils.unmarshal(environment, OptionalNullable[Dict[str, Any]]),
         )
 
         req = self._build_request_async(
@@ -757,7 +947,7 @@ class Agents(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -785,6 +975,8 @@ class Agents(BaseSDK):
         r"""Get agent
 
         Retrieve agent details by its unique key.
+        A connected app with a knowledge limit is shown a knowledge source outside its limit by its id,
+        without its name or the titles of its folders and files.
 
         **Gateway not-found behavior:**
         Unknown `agentKey`, lookup after soft-delete, and other AI-backend failures
@@ -897,6 +1089,8 @@ class Agents(BaseSDK):
         r"""Get agent
 
         Retrieve agent details by its unique key.
+        A connected app with a knowledge limit is shown a knowledge source outside its limit by its id,
+        without its name or the titles of its folders and files.
 
         **Gateway not-found behavior:**
         Unknown `agentKey`, lookup after soft-delete, and other AI-backend failures
@@ -1013,8 +1207,8 @@ class Agents(BaseSDK):
             ]
         ] = None,
         tags: Optional[Iterable[str]] = None,
-        share_with_org: Optional[bool] = False,
-        is_service_account: Optional[bool] = False,
+        share_with_org: Optional[bool] = None,
+        is_service_account: Optional[bool] = None,
         service_account_user_id: OptionalNullable[str] = UNSET,
         toolsets: Optional[
             Union[
@@ -1051,6 +1245,22 @@ class Agents(BaseSDK):
         ] = UNSET,
         api_toolset_tools: Optional[Iterable[str]] = None,
         send_user_context: Optional[bool] = None,
+        engine_profile: OptionalNullable[
+            Union[models_.AgentEngineProfile, models_.AgentEngineProfileTypedDict]
+        ] = UNSET,
+        model_account_id: OptionalNullable[str] = UNSET,
+        role_models: Optional[
+            Union[
+                Mapping[str, models_.AgentRoleModels],
+                Mapping[str, models_.AgentRoleModelsTypedDict],
+            ]
+        ] = None,
+        gates: OptionalNullable[
+            Union[models_.AgentRunGates, models_.AgentRunGatesTypedDict]
+        ] = UNSET,
+        environment: OptionalNullable[Mapping[str, Any]] = UNSET,
+        publish: Optional[bool] = None,
+        version_note: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -1058,91 +1268,187 @@ class Agents(BaseSDK):
     ) -> models_.AgentUpdateResponse:
         r"""Update agent
 
-        Apply a partial update to an existing agent configuration.
+            Apply a partial update to an existing agent configuration.
 
-        **Gateway contract**
+            **Gateway contract**
 
-        The Node gateway validates the request body via Zod middleware before
-        forwarding to the Python agent service. The `agentKey` path param and
-        the request body are both validated. Query parameters are ignored by
-        the controller, and body fields the validator does not know are dropped
-        rather than refused. The body may be omitted: an empty update succeeds
-        and changes nothing.
+            The Node gateway validates the request body via Zod middleware before
+            forwarding to the Python agent service. The `agentKey` path param and
+            the request body are both validated. Query parameters are ignored by
+            the controller, and body fields the validator does not know are dropped
+            rather than refused. The body may be omitted: an empty update succeeds
+            and changes nothing.
 
-        **Update semantics**
+            **Update semantics**
 
-        Only fields present in the request body are updated. `models` may be
-        omitted (the agent's existing models are kept), set to an empty array
-        (clears the agent's models so it falls back to the organization's
-        default LLM at chat time), or set to a non-empty array. When a
-        non-empty array is provided, the gateway Zod middleware requires at
-        least one object entry with `isReasoning: true`.
+            A connected app with a knowledge limit can add only knowledge its limit covers; any other source is a
+            400. A source already on the agent that its limit does not cover whole stays as it is, whether
+            `knowledge` names it or not.
 
-        **Permissions**
+            Only fields present in the request body are updated. `models` may be
+            omitted (the agent's existing models are kept), set to an empty array
+            (clears the agent's models so it falls back to the organization's
+            default LLM at chat time), or set to a non-empty array. When a
+            non-empty array is provided, the gateway Zod middleware requires at
+            least one object entry with `isReasoning: true`.
 
-        The authenticated user must have `can_edit` on the agent (typically the
-        owner). Service-account and `shareWithOrg` transitions follow additional
-        Python business rules.
+            **Permissions**
 
-        **Success response**
+            The authenticated user must have `can_edit` on the agent (typically the
+            owner). Turning on `shareWithOrg` for an agent that is not shared also
+            needs `can_share`. Converting a regular agent into a service-account
+            agent (changing `isServiceAccount` from `false` to `true`) is limited
+            to the agent's owner or an organization administrator, because a
+            service-account agent searches with its creator's access unless it is
+            bound to a service account (`serviceAccountUserId`). A conversion
+            may turn on `shareWithOrg` in the same request without `can_share`.
+            Resending `isServiceAccount: true` for an agent that is already a
+            service-account agent needs no extra permission. Changing the
+            `knowledge` of a service-account agent that has no
+            `serviceAccountUserId` is also limited to its owner or an
+            administrator, because it searches with its creator's access. What
+            counts is what the agent can search: resending the same sources with
+            the same record-group and record limits, in any order or spelling, is
+            not a change, while adding or removing a source or changing its
+            limits, including narrowing one, is.
 
-        Returns a lightweight success envelope only. Use
-        `GET /agents/{agentKey}` to read the persisted agent after an update.
+            On a service-account agent bound to a service account, an editor who
+            is neither its owner nor an administrator may keep, narrow or remove a
+            team connector without an access limit, but not widen or lift its
+            limit. They may add one only with a limit, to items they can open,
+            and with access to that connector; adding it whole is the owner's or
+            an administrator's call, also when it was on the agent before. An
+            added connector they have no access to is answered with 400, like one
+            that does not exist.
+
+            **Success response**
+
+            Returns a lightweight success envelope only. Use
+            `GET /agents/{agentKey}` to read the persisted agent after an update.
 
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+            If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
-        :param agent_key: Unique agent identifier
-        :param name: Agent display name. Surrounding whitespace is trimmed; a blank name is
-            refused with `400` (`VALIDATION_ERROR`).
+            :param agent_key: Unique agent identifier
+            :param name: Agent display name. Surrounding whitespace is trimmed; a blank name is
+                refused with `400` (`VALIDATION_ERROR`).
 
-        :param description: What the agent does
-        :param start_message: Initial greeting shown when conversation starts
-        :param system_prompt: System instructions for the agent
-        :param instructions: Additional agent execution instructions
-        :param models: Agent model configuration entries. Optional. An empty array clears the
-            agent's models so it falls back to the organization's default LLM.
-            A non-empty list must hold at least one object entry with
-            `isReasoning: true`; otherwise the gateway answers `400`
-            (`VALIDATION_ERROR` on `models`).
+            :param description: What the agent does
+            :param start_message: Initial greeting shown when conversation starts
+            :param system_prompt: System instructions for the agent
+            :param instructions: Additional agent execution instructions
+            :param models: Agent model configuration entries. Optional. An empty array clears the
+                agent's models so it falls back to the organization's default LLM.
+                A non-empty list must hold at least one object entry with
+                `isReasoning: true`; otherwise the gateway answers `400`
+                (`VALIDATION_ERROR` on `models`).
 
-        :param tags:
-        :param share_with_org: Share agent with the organization
-        :param is_service_account: Mark agent as a service account
-        :param service_account_user_id: The `userId` of the service account this agent should search
-            knowledge as. Only valid on a service-account agent, checked
-            against what the agent will be once the request is applied, so one
-            request may convert an agent and bind it. Null is accepted on any
-            agent and clears the binding, going back to searching as the
-            agent's creator.
-            Whitespace around it is removed first; 1-128 characters.
+            :param tags:
+            :param share_with_org: Share agent with the organization. Left unchanged when omitted, except that setting isServiceAccount to true on a regular agent also shares it with the organization.
+            :param is_service_account: Mark agent as a service account. Left unchanged when omitted.
+            :param service_account_user_id: The `userId` of the service account this agent should search
+                knowledge as. Only valid on a service-account agent, checked
+                against what the agent will be once the request is applied, so one
+                request may convert an agent and bind it. Null is accepted on any
+                agent and clears the binding, going back to searching as the
+                agent's creator.
+                Whitespace around it is removed first; 1-128 characters.
 
-        :param toolsets: Toolsets attached to the agent (instance-aware)
-        :param knowledge: Knowledge sources connected to the agent
-        :param skills: Complete replacement set of skills assigned to the agent. Send
-            an empty array to clear all skill assignments.
+            :param toolsets: Toolsets attached to the agent (instance-aware)
+            :param knowledge: Knowledge sources connected to the agent
+            :param skills: Complete replacement set of skills assigned to the agent. Send
+                an empty array to clear all skill assignments.
 
-        :param mcp_servers: MCP server instances attached to the agent. Two entries with the same
-            `typeId` are refused with `400` (`VALIDATION_ERROR` on
-            `mcpServers.<index>.typeId`); entries without a `typeId` are exempt.
+            :param mcp_servers: MCP server instances attached to the agent. Two entries with the same
+                `typeId` are refused with `400` (`VALIDATION_ERROR` on
+                `mcpServers.<index>.typeId`); entries without a `typeId` are exempt.
 
-        :param web_search: Web-search attachment for an agent. Accepts a provider string, an object
-            with at least a `provider` field, or `null`. The provider string and
-            `provider` are trimmed; an empty or blank value is refused with `400`.
+            :param web_search: Web-search attachment for an agent. Accepts a provider string, an object
+                with at least a `provider` field, or `null`. The provider string and
+                `provider` are trimmed; an empty or blank value is refused with `400`.
 
-        :param default_reasoning_effort: Agent-level reasoning effort used when a chat request omits its own.
-        :param api_toolset_tools: API toolset operations the agent may call, each `<toolsetId>:<operation>`
-            (see `/api-toolsets`). A service-account agent may only use toolsets with a
-            shared credential.
+            :param default_reasoning_effort: Agent-level reasoning effort used when a chat request omits its own.
+            :param api_toolset_tools: API toolset operations the agent may call, each `<toolsetId>:<operation>`
+                (see `/api-toolsets`). A service-account agent may only use toolsets with a
+                shared credential.
 
-        :param send_user_context: When true (default), include the current user's name, email, and
-            organization in this agent's system prompt. When false, omit that
-            profile data.
+            :param send_user_context: When true (default), include the current user's name, email, and
+                organization in this agent's system prompt. When false, omit that
+                profile data.
 
-        :param retries: Override the default retry configuration for this method
-        :param server_url: Override the default server URL for this method
-        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
-        :param http_headers: Additional headers to set or replace on requests.
+            :param engine_profile: Makes the agent run on an engine with this narrowing of the org's
+                engine profile (absent or null: the agent's own loop). Checked on
+                write: an invalid narrowing is refused 400 `ENGINE_PROFILE_INVALID`,
+                one that asks for more than the org's ceiling 400
+                `ENGINE_PROFILE_WIDENING` naming the dimension, and an unreadable
+                ceiling 503. Every run checks it again at admission, and a run whose
+                engine has no image the sandbox broker can find or pull is refused 409
+                `AGENT_HARNESS_ENGINE_UNAVAILABLE`.
+
+            :param model_account_id: The organization cloud account (`cloud/<id>`) the agent's engine runs
+                use; only on an agent whose `engineProfile` admits `org_cloud`
+                (otherwise 400 `MODEL_ACCOUNT_INVALID`).
+
+            :param role_models: The model each sub-agent role calls (MA1), by role key (`^[a-z0-9][a-z0-9_.-]{0,63}
+
+        def update_agent(
+            self, *,
+            agent_key: str,
+            name: Optional[str] = None,
+            description: Optional[str] = None,
+            start_message: Optional[str] = None,
+            system_prompt: Optional[str] = None,
+            instructions: Optional[str] = None,
+            models: Optional[Union[Iterable[models_.AgentCreateModelEntryUnion], Iterable[models_.AgentCreateModelEntryUnionTypedDict]]] = None,
+            tags: Optional[Iterable[str]] = None,
+            share_with_org: Optional[bool] = None,
+            is_service_account: Optional[bool] = None,
+            service_account_user_id: OptionalNullable[str] = UNSET,
+            toolsets: Optional[Union[Iterable[models_.AgentCreateToolset], Iterable[models_.AgentCreateToolsetTypedDict]]] = None,
+            knowledge: Optional[Union[Iterable[models_.AgentCreateKnowledge], Iterable[models_.AgentCreateKnowledgeTypedDict]]] = None,
+            skills: Optional[Union[Iterable[models_.AgentSkillAssignment], Iterable[models_.AgentSkillAssignmentTypedDict]]] = None,
+            mcp_servers: Optional[Union[Iterable[models_.AgentMcpServerRef], Iterable[models_.AgentMcpServerRefTypedDict]]] = None,
+            web_search: OptionalNullable[Union[models_.AgentCreateWebSearchUnion, models_.AgentCreateWebSearchUnionTypedDict]] = UNSET,
+            default_reasoning_effort: OptionalNullable[models_.AgentUpdateRequestDefaultReasoningEffort] = UNSET,
+            api_toolset_tools: Optional[Iterable[str]] = None,
+            send_user_context: Optional[bool] = None,
+            engine_profile: OptionalNullable[Union[models_.AgentEngineProfile, models_.AgentEngineProfileTypedDict]] = UNSET,
+            model_account_id: OptionalNullable[str] = UNSET,
+            role_models: Optional[Union[Mapping[str, models_.AgentRoleModels], Mapping[str, models_.AgentRoleModelsTypedDict]]] = None,
+            gates: OptionalNullable[Union[models_.AgentRunGates, models_.AgentRunGatesTypedDict]] = UNSET,
+            environment: OptionalNullable[Mapping[str, Any]] = UNSET,
+            publish: Optional[bool] = None,
+            version_note: Optional[str] = None,
+            retries: OptionalNullable[utils.RetryConfig] = UNSET,
+            server_url: Optional[str] = None,
+            timeout_ms: Optional[int] = None,
+            http_headers: Optional[Mapping[str, str]] = None
+        ) -> models_.AgentUpdateResponse:
+            ). A spawn is looked
+                up under the domain agent it runs as, then its role, then `default`; a role without an entry calls its
+                parent's model. Each entry must be a configured LLM (otherwise 400). An empty object clears them.
+
+            :param gates: WP-31 D: the agent's own run gates (\"Safety and checks\" in its builder), held to every run of it and versioned
+                with it. `planApproval` and `verify` as a turn's `TurnRunGates` take them; a dry run is a per-turn choice and
+                is refused here (400 `GATES_DRY_RUN`), as is any other value that does not read as gates (400
+                `GATES_INVALID`). Admission merges them with a turn's own: a gate only narrows, so a turn can add one but
+                never drop the agent's. An agent with gates is not run on today's loop (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`). An empty
+                object or null clears them.
+
+            :param environment: C20.18: what the agent's workspace needs before an engine run starts (the builder's Environment section):
+                setup steps and settings, or a repository's devcontainer.json. Stored with the agent and versioned with it;
+                `{}` or null clears it. Checked by the agents module on write: a value that does not read as an environment,
+                a setting that looks like a secret or one PipesHub sets itself is refused 400 `ENVIRONMENT_INVALID`.
+
+            :param publish: A save publishes the agent's next version (OWD-14), so chats run it at once. `false`
+                keeps it a draft: chats and schedules go on running the published version until it is
+                published (`POST /agents/{agentKey}/versions`).
+
+            :param version_note: What changed, kept on the version this save publishes
+            :param retries: Override the default retry configuration for this method
+            :param server_url: Override the default server URL for this method
+            :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+            :param http_headers: Additional headers to set or replace on requests.
         """
         base_url = None
         url_variables = None
@@ -1189,6 +1495,21 @@ class Agents(BaseSDK):
                     api_toolset_tools, Optional[List[str]]
                 ),
                 send_user_context=send_user_context,
+                engine_profile=utils.get_pydantic_model(
+                    engine_profile, OptionalNullable[models_.AgentEngineProfile]
+                ),
+                model_account_id=model_account_id,
+                role_models=utils.get_pydantic_model(
+                    role_models, Optional[Dict[str, models_.AgentRoleModels]]
+                ),
+                gates=utils.get_pydantic_model(
+                    gates, OptionalNullable[models_.AgentRunGates]
+                ),
+                environment=utils.unmarshal(
+                    environment, OptionalNullable[Dict[str, Any]]
+                ),
+                publish=publish,
+                version_note=version_note,
             ),
         )
 
@@ -1246,11 +1567,11 @@ class Agents(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models_.AgentUpdateResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1282,8 +1603,8 @@ class Agents(BaseSDK):
             ]
         ] = None,
         tags: Optional[Iterable[str]] = None,
-        share_with_org: Optional[bool] = False,
-        is_service_account: Optional[bool] = False,
+        share_with_org: Optional[bool] = None,
+        is_service_account: Optional[bool] = None,
         service_account_user_id: OptionalNullable[str] = UNSET,
         toolsets: Optional[
             Union[
@@ -1320,6 +1641,22 @@ class Agents(BaseSDK):
         ] = UNSET,
         api_toolset_tools: Optional[Iterable[str]] = None,
         send_user_context: Optional[bool] = None,
+        engine_profile: OptionalNullable[
+            Union[models_.AgentEngineProfile, models_.AgentEngineProfileTypedDict]
+        ] = UNSET,
+        model_account_id: OptionalNullable[str] = UNSET,
+        role_models: Optional[
+            Union[
+                Mapping[str, models_.AgentRoleModels],
+                Mapping[str, models_.AgentRoleModelsTypedDict],
+            ]
+        ] = None,
+        gates: OptionalNullable[
+            Union[models_.AgentRunGates, models_.AgentRunGatesTypedDict]
+        ] = UNSET,
+        environment: OptionalNullable[Mapping[str, Any]] = UNSET,
+        publish: Optional[bool] = None,
+        version_note: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
         timeout_ms: Optional[int] = None,
@@ -1327,91 +1664,187 @@ class Agents(BaseSDK):
     ) -> models_.AgentUpdateResponse:
         r"""Update agent
 
-        Apply a partial update to an existing agent configuration.
+            Apply a partial update to an existing agent configuration.
 
-        **Gateway contract**
+            **Gateway contract**
 
-        The Node gateway validates the request body via Zod middleware before
-        forwarding to the Python agent service. The `agentKey` path param and
-        the request body are both validated. Query parameters are ignored by
-        the controller, and body fields the validator does not know are dropped
-        rather than refused. The body may be omitted: an empty update succeeds
-        and changes nothing.
+            The Node gateway validates the request body via Zod middleware before
+            forwarding to the Python agent service. The `agentKey` path param and
+            the request body are both validated. Query parameters are ignored by
+            the controller, and body fields the validator does not know are dropped
+            rather than refused. The body may be omitted: an empty update succeeds
+            and changes nothing.
 
-        **Update semantics**
+            **Update semantics**
 
-        Only fields present in the request body are updated. `models` may be
-        omitted (the agent's existing models are kept), set to an empty array
-        (clears the agent's models so it falls back to the organization's
-        default LLM at chat time), or set to a non-empty array. When a
-        non-empty array is provided, the gateway Zod middleware requires at
-        least one object entry with `isReasoning: true`.
+            A connected app with a knowledge limit can add only knowledge its limit covers; any other source is a
+            400. A source already on the agent that its limit does not cover whole stays as it is, whether
+            `knowledge` names it or not.
 
-        **Permissions**
+            Only fields present in the request body are updated. `models` may be
+            omitted (the agent's existing models are kept), set to an empty array
+            (clears the agent's models so it falls back to the organization's
+            default LLM at chat time), or set to a non-empty array. When a
+            non-empty array is provided, the gateway Zod middleware requires at
+            least one object entry with `isReasoning: true`.
 
-        The authenticated user must have `can_edit` on the agent (typically the
-        owner). Service-account and `shareWithOrg` transitions follow additional
-        Python business rules.
+            **Permissions**
 
-        **Success response**
+            The authenticated user must have `can_edit` on the agent (typically the
+            owner). Turning on `shareWithOrg` for an agent that is not shared also
+            needs `can_share`. Converting a regular agent into a service-account
+            agent (changing `isServiceAccount` from `false` to `true`) is limited
+            to the agent's owner or an organization administrator, because a
+            service-account agent searches with its creator's access unless it is
+            bound to a service account (`serviceAccountUserId`). A conversion
+            may turn on `shareWithOrg` in the same request without `can_share`.
+            Resending `isServiceAccount: true` for an agent that is already a
+            service-account agent needs no extra permission. Changing the
+            `knowledge` of a service-account agent that has no
+            `serviceAccountUserId` is also limited to its owner or an
+            administrator, because it searches with its creator's access. What
+            counts is what the agent can search: resending the same sources with
+            the same record-group and record limits, in any order or spelling, is
+            not a change, while adding or removing a source or changing its
+            limits, including narrowing one, is.
 
-        Returns a lightweight success envelope only. Use
-        `GET /agents/{agentKey}` to read the persisted agent after an update.
+            On a service-account agent bound to a service account, an editor who
+            is neither its owner nor an administrator may keep, narrow or remove a
+            team connector without an access limit, but not widen or lift its
+            limit. They may add one only with a limit, to items they can open,
+            and with access to that connector; adding it whole is the owner's or
+            an administrator's call, also when it was on the agent before. An
+            added connector they have no access to is answered with 400, like one
+            that does not exist.
+
+            **Success response**
+
+            Returns a lightweight success envelope only. Use
+            `GET /agents/{agentKey}` to read the persisted agent after an update.
 
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+            If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
-        :param agent_key: Unique agent identifier
-        :param name: Agent display name. Surrounding whitespace is trimmed; a blank name is
-            refused with `400` (`VALIDATION_ERROR`).
+            :param agent_key: Unique agent identifier
+            :param name: Agent display name. Surrounding whitespace is trimmed; a blank name is
+                refused with `400` (`VALIDATION_ERROR`).
 
-        :param description: What the agent does
-        :param start_message: Initial greeting shown when conversation starts
-        :param system_prompt: System instructions for the agent
-        :param instructions: Additional agent execution instructions
-        :param models: Agent model configuration entries. Optional. An empty array clears the
-            agent's models so it falls back to the organization's default LLM.
-            A non-empty list must hold at least one object entry with
-            `isReasoning: true`; otherwise the gateway answers `400`
-            (`VALIDATION_ERROR` on `models`).
+            :param description: What the agent does
+            :param start_message: Initial greeting shown when conversation starts
+            :param system_prompt: System instructions for the agent
+            :param instructions: Additional agent execution instructions
+            :param models: Agent model configuration entries. Optional. An empty array clears the
+                agent's models so it falls back to the organization's default LLM.
+                A non-empty list must hold at least one object entry with
+                `isReasoning: true`; otherwise the gateway answers `400`
+                (`VALIDATION_ERROR` on `models`).
 
-        :param tags:
-        :param share_with_org: Share agent with the organization
-        :param is_service_account: Mark agent as a service account
-        :param service_account_user_id: The `userId` of the service account this agent should search
-            knowledge as. Only valid on a service-account agent, checked
-            against what the agent will be once the request is applied, so one
-            request may convert an agent and bind it. Null is accepted on any
-            agent and clears the binding, going back to searching as the
-            agent's creator.
-            Whitespace around it is removed first; 1-128 characters.
+            :param tags:
+            :param share_with_org: Share agent with the organization. Left unchanged when omitted, except that setting isServiceAccount to true on a regular agent also shares it with the organization.
+            :param is_service_account: Mark agent as a service account. Left unchanged when omitted.
+            :param service_account_user_id: The `userId` of the service account this agent should search
+                knowledge as. Only valid on a service-account agent, checked
+                against what the agent will be once the request is applied, so one
+                request may convert an agent and bind it. Null is accepted on any
+                agent and clears the binding, going back to searching as the
+                agent's creator.
+                Whitespace around it is removed first; 1-128 characters.
 
-        :param toolsets: Toolsets attached to the agent (instance-aware)
-        :param knowledge: Knowledge sources connected to the agent
-        :param skills: Complete replacement set of skills assigned to the agent. Send
-            an empty array to clear all skill assignments.
+            :param toolsets: Toolsets attached to the agent (instance-aware)
+            :param knowledge: Knowledge sources connected to the agent
+            :param skills: Complete replacement set of skills assigned to the agent. Send
+                an empty array to clear all skill assignments.
 
-        :param mcp_servers: MCP server instances attached to the agent. Two entries with the same
-            `typeId` are refused with `400` (`VALIDATION_ERROR` on
-            `mcpServers.<index>.typeId`); entries without a `typeId` are exempt.
+            :param mcp_servers: MCP server instances attached to the agent. Two entries with the same
+                `typeId` are refused with `400` (`VALIDATION_ERROR` on
+                `mcpServers.<index>.typeId`); entries without a `typeId` are exempt.
 
-        :param web_search: Web-search attachment for an agent. Accepts a provider string, an object
-            with at least a `provider` field, or `null`. The provider string and
-            `provider` are trimmed; an empty or blank value is refused with `400`.
+            :param web_search: Web-search attachment for an agent. Accepts a provider string, an object
+                with at least a `provider` field, or `null`. The provider string and
+                `provider` are trimmed; an empty or blank value is refused with `400`.
 
-        :param default_reasoning_effort: Agent-level reasoning effort used when a chat request omits its own.
-        :param api_toolset_tools: API toolset operations the agent may call, each `<toolsetId>:<operation>`
-            (see `/api-toolsets`). A service-account agent may only use toolsets with a
-            shared credential.
+            :param default_reasoning_effort: Agent-level reasoning effort used when a chat request omits its own.
+            :param api_toolset_tools: API toolset operations the agent may call, each `<toolsetId>:<operation>`
+                (see `/api-toolsets`). A service-account agent may only use toolsets with a
+                shared credential.
 
-        :param send_user_context: When true (default), include the current user's name, email, and
-            organization in this agent's system prompt. When false, omit that
-            profile data.
+            :param send_user_context: When true (default), include the current user's name, email, and
+                organization in this agent's system prompt. When false, omit that
+                profile data.
 
-        :param retries: Override the default retry configuration for this method
-        :param server_url: Override the default server URL for this method
-        :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
-        :param http_headers: Additional headers to set or replace on requests.
+            :param engine_profile: Makes the agent run on an engine with this narrowing of the org's
+                engine profile (absent or null: the agent's own loop). Checked on
+                write: an invalid narrowing is refused 400 `ENGINE_PROFILE_INVALID`,
+                one that asks for more than the org's ceiling 400
+                `ENGINE_PROFILE_WIDENING` naming the dimension, and an unreadable
+                ceiling 503. Every run checks it again at admission, and a run whose
+                engine has no image the sandbox broker can find or pull is refused 409
+                `AGENT_HARNESS_ENGINE_UNAVAILABLE`.
+
+            :param model_account_id: The organization cloud account (`cloud/<id>`) the agent's engine runs
+                use; only on an agent whose `engineProfile` admits `org_cloud`
+                (otherwise 400 `MODEL_ACCOUNT_INVALID`).
+
+            :param role_models: The model each sub-agent role calls (MA1), by role key (`^[a-z0-9][a-z0-9_.-]{0,63}
+
+        async def update_agent_async(
+            self, *,
+            agent_key: str,
+            name: Optional[str] = None,
+            description: Optional[str] = None,
+            start_message: Optional[str] = None,
+            system_prompt: Optional[str] = None,
+            instructions: Optional[str] = None,
+            models: Optional[Union[Iterable[models_.AgentCreateModelEntryUnion], Iterable[models_.AgentCreateModelEntryUnionTypedDict]]] = None,
+            tags: Optional[Iterable[str]] = None,
+            share_with_org: Optional[bool] = None,
+            is_service_account: Optional[bool] = None,
+            service_account_user_id: OptionalNullable[str] = UNSET,
+            toolsets: Optional[Union[Iterable[models_.AgentCreateToolset], Iterable[models_.AgentCreateToolsetTypedDict]]] = None,
+            knowledge: Optional[Union[Iterable[models_.AgentCreateKnowledge], Iterable[models_.AgentCreateKnowledgeTypedDict]]] = None,
+            skills: Optional[Union[Iterable[models_.AgentSkillAssignment], Iterable[models_.AgentSkillAssignmentTypedDict]]] = None,
+            mcp_servers: Optional[Union[Iterable[models_.AgentMcpServerRef], Iterable[models_.AgentMcpServerRefTypedDict]]] = None,
+            web_search: OptionalNullable[Union[models_.AgentCreateWebSearchUnion, models_.AgentCreateWebSearchUnionTypedDict]] = UNSET,
+            default_reasoning_effort: OptionalNullable[models_.AgentUpdateRequestDefaultReasoningEffort] = UNSET,
+            api_toolset_tools: Optional[Iterable[str]] = None,
+            send_user_context: Optional[bool] = None,
+            engine_profile: OptionalNullable[Union[models_.AgentEngineProfile, models_.AgentEngineProfileTypedDict]] = UNSET,
+            model_account_id: OptionalNullable[str] = UNSET,
+            role_models: Optional[Union[Mapping[str, models_.AgentRoleModels], Mapping[str, models_.AgentRoleModelsTypedDict]]] = None,
+            gates: OptionalNullable[Union[models_.AgentRunGates, models_.AgentRunGatesTypedDict]] = UNSET,
+            environment: OptionalNullable[Mapping[str, Any]] = UNSET,
+            publish: Optional[bool] = None,
+            version_note: Optional[str] = None,
+            retries: OptionalNullable[utils.RetryConfig] = UNSET,
+            server_url: Optional[str] = None,
+            timeout_ms: Optional[int] = None,
+            http_headers: Optional[Mapping[str, str]] = None
+        ) -> models_.AgentUpdateResponse:
+            ). A spawn is looked
+                up under the domain agent it runs as, then its role, then `default`; a role without an entry calls its
+                parent's model. Each entry must be a configured LLM (otherwise 400). An empty object clears them.
+
+            :param gates: WP-31 D: the agent's own run gates (\"Safety and checks\" in its builder), held to every run of it and versioned
+                with it. `planApproval` and `verify` as a turn's `TurnRunGates` take them; a dry run is a per-turn choice and
+                is refused here (400 `GATES_DRY_RUN`), as is any other value that does not read as gates (400
+                `GATES_INVALID`). Admission merges them with a turn's own: a gate only narrows, so a turn can add one but
+                never drop the agent's. An agent with gates is not run on today's loop (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`). An empty
+                object or null clears them.
+
+            :param environment: C20.18: what the agent's workspace needs before an engine run starts (the builder's Environment section):
+                setup steps and settings, or a repository's devcontainer.json. Stored with the agent and versioned with it;
+                `{}` or null clears it. Checked by the agents module on write: a value that does not read as an environment,
+                a setting that looks like a secret or one PipesHub sets itself is refused 400 `ENVIRONMENT_INVALID`.
+
+            :param publish: A save publishes the agent's next version (OWD-14), so chats run it at once. `false`
+                keeps it a draft: chats and schedules go on running the published version until it is
+                published (`POST /agents/{agentKey}/versions`).
+
+            :param version_note: What changed, kept on the version this save publishes
+            :param retries: Override the default retry configuration for this method
+            :param server_url: Override the default server URL for this method
+            :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
+            :param http_headers: Additional headers to set or replace on requests.
         """
         base_url = None
         url_variables = None
@@ -1458,6 +1891,21 @@ class Agents(BaseSDK):
                     api_toolset_tools, Optional[List[str]]
                 ),
                 send_user_context=send_user_context,
+                engine_profile=utils.get_pydantic_model(
+                    engine_profile, OptionalNullable[models_.AgentEngineProfile]
+                ),
+                model_account_id=model_account_id,
+                role_models=utils.get_pydantic_model(
+                    role_models, Optional[Dict[str, models_.AgentRoleModels]]
+                ),
+                gates=utils.get_pydantic_model(
+                    gates, OptionalNullable[models_.AgentRunGates]
+                ),
+                environment=utils.unmarshal(
+                    environment, OptionalNullable[Dict[str, Any]]
+                ),
+                publish=publish,
+                version_note=version_note,
             ),
         )
 
@@ -1515,11 +1963,11 @@ class Agents(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models_.AgentUpdateResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1640,7 +2088,7 @@ class Agents(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1761,7 +2209,7 @@ class Agents(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -2023,7 +2471,8 @@ class Agents(BaseSDK):
 
         Paginated list of the caller's archived conversations for the given agent
         key. The `agentKey` is matched against the stored conversations only; the
-        agent itself is not looked up.
+        agent itself is not looked up. On rows the caller does not own, `sharedWith`
+        is left out.
 
         The query is strict: a parameter not listed here is refused with `400`
         (`VALIDATION_ERROR` on `query`, \"These fields aren't accepted here\").
@@ -2174,7 +2623,8 @@ class Agents(BaseSDK):
 
         Paginated list of the caller's archived conversations for the given agent
         key. The `agentKey` is matched against the stored conversations only; the
-        agent itself is not looked up.
+        agent itself is not looked up. On rows the caller does not own, `sharedWith`
+        is left out.
 
         The query is strict: a parameter not listed here is refused with `400`
         (`VALIDATION_ERROR` on `query`, \"These fields aren't accepted here\").
@@ -2322,14 +2772,17 @@ class Agents(BaseSDK):
         r"""Upload agent chat attachments
 
         Multipart upload of chat attachment files (the MIME types listed on `files`) for
-        agent chat: up to 10 files, 5 MiB each. Proxies to the AI backend. Optional
-        `conversationId` associates uploads with an existing agent thread.
+        agent chat: up to 10 files, 5 MiB each (25 MiB for a presentation, 50 MiB per upload in all).
+        Proxies to the AI backend, and answers its refusals in the `ErrorResponse` envelope. A client
+        that disconnects while the upload is still running cancels it, and what it stored is removed; an
+        upload that had already finished keeps its attachments, though the client never receives them.
+        Optional `conversationId` associates uploads with an existing agent thread.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param agent_key:
-        :param files: One or more files; field name must be `files`. Accepted MIME types: `application/pdf`, `image/jpeg`, `image/jpg`, `image/png`, `text/plain`, `text/markdown`, `text/mdx`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `text/csv`, `text/tab-separated-values`. Max 5 MiB each.
+        :param files: One or more files; field name must be `files`. Accepted MIME types: `application/pdf`, `image/jpeg`, `image/jpg`, `image/png`, `text/plain`, `text/markdown`, `text/mdx`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `application/vnd.openxmlformats-officedocument.presentationml.presentation`, `application/vnd.ms-powerpoint` (also sent as `application/x-mspowerpoint`, `application/powerpoint` or `application/x-ppt`, stored as `application/vnd.ms-powerpoint`), `text/csv`, `text/tab-separated-values`. A presentation may be up to 25 MiB; any other file up to 5 MiB. A generic type (`application/octet-stream`) is read by the extension. A file sent as a presentation type must be named `.ppt` or `.pptx`, or have no extension (a `deck.bin`, a show `.pps` or a template `.pot` is refused with `400`); under a generic type it must be named `.ppt` or `.pptx`. Which of the two it is read as is decided by its bytes, not its name or type.
 
         :param conversation_id: Optional existing agent conversation id. Empty string is treated as unset; any non-empty value must be a 24-character ObjectId.
 
@@ -2413,18 +2866,12 @@ class Agents(BaseSDK):
             return unmarshal_json_response(
                 models_.ChatAttachmentUploadResponse, http_res
             )
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "413", "422", "424"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "422", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.UploadAgentConversationChatAttachmentsUnprocessableEntityErrorData,
-                http_res,
-            )
-            raise errors.UploadAgentConversationChatAttachmentsUnprocessableEntityError(
-                response_data, http_res
-            )
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -2457,14 +2904,17 @@ class Agents(BaseSDK):
         r"""Upload agent chat attachments
 
         Multipart upload of chat attachment files (the MIME types listed on `files`) for
-        agent chat: up to 10 files, 5 MiB each. Proxies to the AI backend. Optional
-        `conversationId` associates uploads with an existing agent thread.
+        agent chat: up to 10 files, 5 MiB each (25 MiB for a presentation, 50 MiB per upload in all).
+        Proxies to the AI backend, and answers its refusals in the `ErrorResponse` envelope. A client
+        that disconnects while the upload is still running cancels it, and what it stored is removed; an
+        upload that had already finished keeps its attachments, though the client never receives them.
+        Optional `conversationId` associates uploads with an existing agent thread.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param agent_key:
-        :param files: One or more files; field name must be `files`. Accepted MIME types: `application/pdf`, `image/jpeg`, `image/jpg`, `image/png`, `text/plain`, `text/markdown`, `text/mdx`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `text/csv`, `text/tab-separated-values`. Max 5 MiB each.
+        :param files: One or more files; field name must be `files`. Accepted MIME types: `application/pdf`, `image/jpeg`, `image/jpg`, `image/png`, `text/plain`, `text/markdown`, `text/mdx`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `application/vnd.openxmlformats-officedocument.presentationml.presentation`, `application/vnd.ms-powerpoint` (also sent as `application/x-mspowerpoint`, `application/powerpoint` or `application/x-ppt`, stored as `application/vnd.ms-powerpoint`), `text/csv`, `text/tab-separated-values`. A presentation may be up to 25 MiB; any other file up to 5 MiB. A generic type (`application/octet-stream`) is read by the extension. A file sent as a presentation type must be named `.ppt` or `.pptx`, or have no extension (a `deck.bin`, a show `.pps` or a template `.pot` is refused with `400`); under a generic type it must be named `.ppt` or `.pptx`. Which of the two it is read as is decided by its bytes, not its name or type.
 
         :param conversation_id: Optional existing agent conversation id. Empty string is treated as unset; any non-empty value must be a 24-character ObjectId.
 
@@ -2548,18 +2998,12 @@ class Agents(BaseSDK):
             return unmarshal_json_response(
                 models_.ChatAttachmentUploadResponse, http_res
             )
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "413", "422", "424"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "422", "application/json"):
-            response_data = unmarshal_json_response(
-                errors.UploadAgentConversationChatAttachmentsUnprocessableEntityErrorData,
-                http_res,
-            )
-            raise errors.UploadAgentConversationChatAttachmentsUnprocessableEntityError(
-                response_data, http_res
-            )
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -2667,13 +3111,15 @@ class Agents(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "204", "*"):
             return
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["404", "4XX"], "*"):
+        if utils.match_response(http_res, "4XX", "*"):
             http_res_text = utils.stream_to_text(http_res)
             raise errors.PipeshubDefaultError(
                 "API error occurred", http_res, http_res_text
@@ -2780,13 +3226,15 @@ class Agents(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "204", "*"):
             return
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["404", "4XX"], "*"):
+        if utils.match_response(http_res, "4XX", "*"):
             http_res_text = await utils.stream_to_text_async(http_res)
             raise errors.PipeshubDefaultError(
                 "API error occurred", http_res, http_res_text
@@ -2806,21 +3254,27 @@ class Agents(BaseSDK):
         *,
         agent_key: str,
         query: str,
-        chat_mode: models_.AgentStreamCreateConversationRequestChatMode,
+        idempotency_key: Optional[str] = None,
+        no_sources: Optional[bool] = None,
         record_ids: Optional[Iterable[str]] = None,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         applied_filters: Optional[
-            Union[models_.AppliedFilters, models_.AppliedFiltersTypedDict]
+            Union[models_.AppliedFiltersInput, models_.AppliedFiltersInputTypedDict]
         ] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
         project_id: Optional[str] = None,
         project_visibility: Optional[
             models_.AgentStreamCreateConversationRequestProjectVisibility
+        ] = None,
+        chat_mode: Optional[
+            models_.AgentStreamCreateConversationRequestChatMode
         ] = None,
         model_key: Optional[str] = None,
         model_name: Optional[str] = None,
@@ -2836,12 +3290,33 @@ class Agents(BaseSDK):
         keyword_search_budget: Optional[
             models_.AgentStreamCreateConversationRequestKeywordSearchBudget
         ] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
+        code_vector_scope: Optional[
+            models_.AgentStreamCreateConversationRequestCodeVectorScope
+        ] = None,
         tool_approval: Optional[
             Union[models_.ToolApprovalAnswer, models_.ToolApprovalAnswerTypedDict]
         ] = None,
         run_id: Optional[str] = None,
         reasoning_effort: Optional[
             models_.AgentStreamCreateConversationRequestReasoningEffort
+        ] = None,
+        coding_engine: Optional[str] = None,
+        repository: Optional[
+            Union[
+                models_.AgentHarnessSessionRepositoryRequest,
+                models_.AgentHarnessSessionRepositoryRequestTypedDict,
+            ]
+        ] = None,
+        harness: Optional[models_.AssistantHarness] = None,
+        gates: Optional[
+            Union[models_.TurnRunGates, models_.TurnRunGatesTypedDict]
+        ] = None,
+        command: Optional[
+            Union[models_.ChatCommandInvocation, models_.ChatCommandInvocationTypedDict]
         ] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
@@ -2851,12 +3326,17 @@ class Agents(BaseSDK):
         r"""Create agent conversation with streaming response
 
         Start a new conversation with the specified agent and stream the AI
-        response as Server-Sent Events (SSE). The first user message is saved
-        and forwarded to the upstream agent backend; subsequent tokens, tool
-        calls, and lifecycle events are emitted on the open SSE connection.
+        response as Server-Sent Events (SSE). The caller's access to the agent
+        is checked first; a refusal is a JSON error before the stream opens
+        and saves no conversation or message.
+        Then the first user message is saved and forwarded to the upstream
+        agent backend; subsequent tokens, tool calls, and lifecycle events are
+        emitted on the open SSE connection.
 
         AG-UI is the sole wire protocol. The request must include
-        `chatMode: quick`; see `AgentStreamSSEEvent` for the event vocabulary.
+        `chatMode`; see `AgentStreamSSEEvent` for the event vocabulary. The
+        server decides, in this one request, whether the durable agent harness
+        or the agent loop answers (see `Idempotency-Key`).
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -2865,16 +3345,38 @@ class Agents(BaseSDK):
         :param query: User prompt for the first turn. Saved as the initial `user_query`
             message and sent to the agent backend.
 
-        :param chat_mode: Execution mode. Scoped agent conversations support only `quick`.
-            Required on the `/stream` route; optional on the non-streaming
-            route.
+        :param idempotency_key: Names this turn so a client can send it again without a second run:
+            a turn the durable agent harness admitted under the same key streams
+            that run again. Without it, the body's `runId` names the turn.
+            1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
 
-        :param record_ids: Optional record ids to include as context for this turn. Each id
-            must be a 24-character MongoDB ObjectId.
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            `appliedFilters.narrowed` is `true`: that question comes from a
+            project the chat has left since, and no source is searched.
+
+        :param record_ids: Record ids (UUIDs) to limit this turn to, with everything under
+            them. The same as listing them in `filters.records`; both lists
+            are merged.
 
         :param filters: Optional retrieval scope (`apps` / `kb`) for this turn. Each id must
             be a valid UUID. Omit for agent defaults; send `{ \"apps\": [], \"kb\": [] }`
             to force no knowledge sources for this turn.
+            Omitted, or `null`, the turn searches the agent's own knowledge and nothing
+            else; a list left out of `filters` is all of the agent's sources of that kind,
+            unless `filters` selects record groups, folders or records: then a left-out
+            `apps` or `kb` is none of that kind, and the lists sent are kept.
+            Other ids the agent was not given are dropped, with one exception: in `kb`, a
+            hidden collection of the same organization (a project's file collection) is kept
+            when the caller holds a role on it. This holds for an agent that is not a service
+            agent and for a service agent bound to its own service account; an unbound service
+            agent drops it too. The search still runs with the permissions of the identity the
+            agent runs as, so it never returns what that identity cannot read. What the saved
+            user message carries as `appliedFilters` is described there.
 
         :param applied_filters: UI filter state persisted on the saved user message. Not used for
             retrieval and not forwarded to the upstream agent backend.
@@ -2882,16 +3384,18 @@ class Agents(BaseSDK):
         :param attachments: Uploaded attachments to ground this turn. Each entry references a
             record id returned from the agent attachment upload endpoint.
 
-        :param project_id: Link the new agent conversation to a project the caller has at
-            least viewer access to. Same fallback/merge semantics as
-            `POST /conversations/create`. Ignored on follow-up turns — the
-            session row is the source of truth once the conversation exists.
-            An OAuth token or PAT also needs `project:read`. An archived
-            project answers `409`; a project the caller cannot see, `404`,
-            before any stream opens.
+        :param project_id: Refused with `403` before any conversation is saved or stream
+            opens: an agent's chat never starts in a project (start a new
+            assistant chat in the project instead). Ignored on follow-up
+            turns.
 
-        :param project_visibility: Only meaningful together with `projectId`. Overrides the
-            project's default sharing behavior for this one conversation.
+        :param project_visibility: Ignored: an agent conversation is never in a project.
+
+        :param chat_mode: Execution mode. The server routes each turn: `quick`, `auto`,
+            `react` and `deep` run on the durable agent harness when it is on
+            for the organization; `planExecute` (old name `verification`) on
+            the agent loop. Required on the `/stream` route; optional on the
+            non-streaming route.
 
         :param model_key: AI model configuration id for this turn. Omit to use the agent's
             default model. A key that names no configured model is not refused:
@@ -2922,22 +3426,122 @@ class Agents(BaseSDK):
             own `default` below when omitted — a missing flag is not uniformly
             `true`. Omitting the whole object applies every default.
 
-        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer.
+        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames.
         :param keyword_search_budget: How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full.
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param tool_approval: The person's answer to a tool approval card. The web app sends it with the query
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this run. Send it here to enable
+        :param run_id: Client-generated identifier for this turn. Send it here to enable
             `POST /agents/{agentKey}/conversations/{conversationId}/cancel
             {runId}` while the stream is still generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param reasoning_effort: Reasoning effort for this turn, for models that support it. Stored on
             the conversation's model info and forwarded to the AI backend.
+
+        :param coding_engine: The coding engine for the conversation this turn creates (CMDUI2): an engine kind (`codex`,
+            `claude_code`, `opencode`, or an ACP agent's `acp-<agent>`) or `none`, as `PUT …/coding-engine` takes it. The durable harness checks
+            it exactly as that route does (in an agent's conversation, one of the engines the agent lists; an
+            engine the organization can use now), runs this first turn on it and saves it on the new
+            conversation before the stream opens. A refused choice is not saved and the turn runs on the
+            person's default engine; read the conversation's `GET …/sandbox` `codingEngine` to see which held.
+            Ignored by today's loop and on a follow-up turn.
+
+        :param repository: GIT-FLOW (WP-26): the GitHub repository for the conversation this turn creates (the composer's chip), as
+            `PUT …/repository` takes it. The durable harness checks it as that route does and refuses the turn with
+            its code (`AGENT_HARNESS_REPOSITORY_NEEDS_ENGINE`, `…_TOOLSET_MISSING`, `…_NOT_GITHUB`); an admitted
+            turn pins it and saves it on the new conversation. Ignored by today's loop and on a follow-up turn.
+
+        :param harness: Which harness a chat turn asks for; the server decides. `durable`: an
+            assistant turn in `agent` mode asks for the durable agent harness,
+            admitted when the organization's agent harness is on (Labs \"Agent
+            harness\"); other modes ignore it. `legacy`: the person chose the
+            classic chat (CTL-7). It is honoured for a conversation with no
+            durable turns, unless the agent has an engine profile and so runs
+            only on the harness. A conversation already on the harness stays
+            there. Absent: the server's default for the turn.
+
+        :param gates: G-03..G-05: run gates for this turn, enforced by the agent harness where the thing they govern happens, never
+            by the prompt. `dryRun`: reads run; every write, send, delete or other outside effect is recorded as what the
+            run would have done and never made. `planApproval`: nothing but reads runs until a person approves the plan the
+            run submits; a declined plan ends the run. `verify`: deterministic checks (a workspace file exists and opens,
+            a JSON file matches a schema, every citation's quoted text is in its source, a command such as the tests exits
+            0) run when the run says it is done; the run's timeline reads `verified` or `unverified` with reasons. A gate
+            only narrows what a run may do, so any sender may ask for one. A gated turn the harness does not serve is
+            refused (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`), never run ungated on today's loop. Gates on a turn of an agent's
+            conversation hold its helpers too (a dry run's sub-agents are dry runs). WP-64: a message that answers a question
+            from a gated run is held to that run's gates; when today's loop would serve it (the agent runtime turned off
+            for the workspace, a body the harness cannot take, admission unavailable) it is refused with 409
+            `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME` (\"This agent's safety settings need the agent runtime, which is turned
+            off for this workspace. Ask an admin to turn it on.\"), or 503 `HTTP_AGENT_HARNESS_RUN_CONFIG_UNAVAILABLE`
+            when that cannot be checked. A gated agent is refused the same way by today's loop itself.
+
+        :param command: Run one of the caller's /commands (SLASH1): a skill marked usable as a
+            command (`GET /skills?invocation=user` lists them). The server expands
+            it before the turn reaches any executor, so `query` becomes the
+            expanded text and the conversation records the command, its version
+            and arguments. When `command` is set, `query` must be empty or the
+            command as typed (`/name args`). Plain-text clients may instead send
+            `query` starting with `/name`; text that names none of the caller's
+            commands is sent as text. Errors carry `error.code`: HTTP 404
+            `HTTP_COMMAND_NOT_FOUND`; HTTP 400 `HTTP_COMMAND_ARGUMENT_MISSING` or
+            `HTTP_COMMAND_ARGUMENT_INVALID` (the message names the arguments at fault),
+            `HTTP_COMMAND_TOO_LONG`,
+            `HTTP_COMMAND_NOT_APPROVED` (the safety check held the skill back) or
+            `HTTP_COMMAND_SAVED_BY_AGENT` (it holds text an agent saved, or whose sources aren't known: ask for it
+            by name in a message instead). HTTP 503 means the command can't
+            be expanded or its skill can't be checked right now; send it again.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -2955,16 +3559,20 @@ class Agents(BaseSDK):
             base_url = self._get_url(base_url, url_variables)
 
         request = models_.StreamAgentConversationRequest(
+            idempotency_key=idempotency_key,
             agent_key=agent_key,
             body=models_.AgentStreamCreateConversationRequest(
+                no_sources=no_sources,
                 query=query,
                 record_ids=utils.unmarshal(record_ids, Optional[List[str]]),
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 applied_filters=utils.get_pydantic_model(
-                    applied_filters, Optional[models_.AppliedFilters]
+                    applied_filters, Optional[models_.AppliedFiltersInput]
                 ),
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
                 project_id=project_id,
                 project_visibility=project_visibility,
@@ -2981,11 +3589,25 @@ class Agents(BaseSDK):
                 ),
                 include_retrieval_context=include_retrieval_context,
                 keyword_search_budget=keyword_search_budget,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                code_vector_scope=code_vector_scope,
                 tool_approval=utils.get_pydantic_model(
                     tool_approval, Optional[models_.ToolApprovalAnswer]
                 ),
                 run_id=run_id,
                 reasoning_effort=reasoning_effort,
+                coding_engine=coding_engine,
+                repository=utils.get_pydantic_model(
+                    repository, Optional[models_.AgentHarnessSessionRepositoryRequest]
+                ),
+                harness=harness,
+                gates=utils.get_pydantic_model(gates, Optional[models_.TurnRunGates]),
+                command=utils.get_pydantic_model(
+                    command, Optional[models_.ChatCommandInvocation]
+                ),
             ),
         )
 
@@ -3051,14 +3673,14 @@ class Agents(BaseSDK):
                 data_required=False,
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res, ["400", "401", "403", "404", "409", "424"], "application/json"
         ):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
             )
             raise errors.ErrorResponse(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
@@ -3085,21 +3707,27 @@ class Agents(BaseSDK):
         *,
         agent_key: str,
         query: str,
-        chat_mode: models_.AgentStreamCreateConversationRequestChatMode,
+        idempotency_key: Optional[str] = None,
+        no_sources: Optional[bool] = None,
         record_ids: Optional[Iterable[str]] = None,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         applied_filters: Optional[
-            Union[models_.AppliedFilters, models_.AppliedFiltersTypedDict]
+            Union[models_.AppliedFiltersInput, models_.AppliedFiltersInputTypedDict]
         ] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
         project_id: Optional[str] = None,
         project_visibility: Optional[
             models_.AgentStreamCreateConversationRequestProjectVisibility
+        ] = None,
+        chat_mode: Optional[
+            models_.AgentStreamCreateConversationRequestChatMode
         ] = None,
         model_key: Optional[str] = None,
         model_name: Optional[str] = None,
@@ -3115,12 +3743,33 @@ class Agents(BaseSDK):
         keyword_search_budget: Optional[
             models_.AgentStreamCreateConversationRequestKeywordSearchBudget
         ] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
+        code_vector_scope: Optional[
+            models_.AgentStreamCreateConversationRequestCodeVectorScope
+        ] = None,
         tool_approval: Optional[
             Union[models_.ToolApprovalAnswer, models_.ToolApprovalAnswerTypedDict]
         ] = None,
         run_id: Optional[str] = None,
         reasoning_effort: Optional[
             models_.AgentStreamCreateConversationRequestReasoningEffort
+        ] = None,
+        coding_engine: Optional[str] = None,
+        repository: Optional[
+            Union[
+                models_.AgentHarnessSessionRepositoryRequest,
+                models_.AgentHarnessSessionRepositoryRequestTypedDict,
+            ]
+        ] = None,
+        harness: Optional[models_.AssistantHarness] = None,
+        gates: Optional[
+            Union[models_.TurnRunGates, models_.TurnRunGatesTypedDict]
+        ] = None,
+        command: Optional[
+            Union[models_.ChatCommandInvocation, models_.ChatCommandInvocationTypedDict]
         ] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
@@ -3130,12 +3779,17 @@ class Agents(BaseSDK):
         r"""Create agent conversation with streaming response
 
         Start a new conversation with the specified agent and stream the AI
-        response as Server-Sent Events (SSE). The first user message is saved
-        and forwarded to the upstream agent backend; subsequent tokens, tool
-        calls, and lifecycle events are emitted on the open SSE connection.
+        response as Server-Sent Events (SSE). The caller's access to the agent
+        is checked first; a refusal is a JSON error before the stream opens
+        and saves no conversation or message.
+        Then the first user message is saved and forwarded to the upstream
+        agent backend; subsequent tokens, tool calls, and lifecycle events are
+        emitted on the open SSE connection.
 
         AG-UI is the sole wire protocol. The request must include
-        `chatMode: quick`; see `AgentStreamSSEEvent` for the event vocabulary.
+        `chatMode`; see `AgentStreamSSEEvent` for the event vocabulary. The
+        server decides, in this one request, whether the durable agent harness
+        or the agent loop answers (see `Idempotency-Key`).
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -3144,16 +3798,38 @@ class Agents(BaseSDK):
         :param query: User prompt for the first turn. Saved as the initial `user_query`
             message and sent to the agent backend.
 
-        :param chat_mode: Execution mode. Scoped agent conversations support only `quick`.
-            Required on the `/stream` route; optional on the non-streaming
-            route.
+        :param idempotency_key: Names this turn so a client can send it again without a second run:
+            a turn the durable agent harness admitted under the same key streams
+            that run again. Without it, the body's `runId` names the turn.
+            1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
 
-        :param record_ids: Optional record ids to include as context for this turn. Each id
-            must be a 24-character MongoDB ObjectId.
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            `appliedFilters.narrowed` is `true`: that question comes from a
+            project the chat has left since, and no source is searched.
+
+        :param record_ids: Record ids (UUIDs) to limit this turn to, with everything under
+            them. The same as listing them in `filters.records`; both lists
+            are merged.
 
         :param filters: Optional retrieval scope (`apps` / `kb`) for this turn. Each id must
             be a valid UUID. Omit for agent defaults; send `{ \"apps\": [], \"kb\": [] }`
             to force no knowledge sources for this turn.
+            Omitted, or `null`, the turn searches the agent's own knowledge and nothing
+            else; a list left out of `filters` is all of the agent's sources of that kind,
+            unless `filters` selects record groups, folders or records: then a left-out
+            `apps` or `kb` is none of that kind, and the lists sent are kept.
+            Other ids the agent was not given are dropped, with one exception: in `kb`, a
+            hidden collection of the same organization (a project's file collection) is kept
+            when the caller holds a role on it. This holds for an agent that is not a service
+            agent and for a service agent bound to its own service account; an unbound service
+            agent drops it too. The search still runs with the permissions of the identity the
+            agent runs as, so it never returns what that identity cannot read. What the saved
+            user message carries as `appliedFilters` is described there.
 
         :param applied_filters: UI filter state persisted on the saved user message. Not used for
             retrieval and not forwarded to the upstream agent backend.
@@ -3161,16 +3837,18 @@ class Agents(BaseSDK):
         :param attachments: Uploaded attachments to ground this turn. Each entry references a
             record id returned from the agent attachment upload endpoint.
 
-        :param project_id: Link the new agent conversation to a project the caller has at
-            least viewer access to. Same fallback/merge semantics as
-            `POST /conversations/create`. Ignored on follow-up turns — the
-            session row is the source of truth once the conversation exists.
-            An OAuth token or PAT also needs `project:read`. An archived
-            project answers `409`; a project the caller cannot see, `404`,
-            before any stream opens.
+        :param project_id: Refused with `403` before any conversation is saved or stream
+            opens: an agent's chat never starts in a project (start a new
+            assistant chat in the project instead). Ignored on follow-up
+            turns.
 
-        :param project_visibility: Only meaningful together with `projectId`. Overrides the
-            project's default sharing behavior for this one conversation.
+        :param project_visibility: Ignored: an agent conversation is never in a project.
+
+        :param chat_mode: Execution mode. The server routes each turn: `quick`, `auto`,
+            `react` and `deep` run on the durable agent harness when it is on
+            for the organization; `planExecute` (old name `verification`) on
+            the agent loop. Required on the `/stream` route; optional on the
+            non-streaming route.
 
         :param model_key: AI model configuration id for this turn. Omit to use the agent's
             default model. A key that names no configured model is not refused:
@@ -3201,22 +3879,122 @@ class Agents(BaseSDK):
             own `default` below when omitted — a missing flag is not uniformly
             `true`. Omitting the whole object applies every default.
 
-        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer.
+        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames.
         :param keyword_search_budget: How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full.
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param tool_approval: The person's answer to a tool approval card. The web app sends it with the query
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this run. Send it here to enable
+        :param run_id: Client-generated identifier for this turn. Send it here to enable
             `POST /agents/{agentKey}/conversations/{conversationId}/cancel
             {runId}` while the stream is still generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param reasoning_effort: Reasoning effort for this turn, for models that support it. Stored on
             the conversation's model info and forwarded to the AI backend.
+
+        :param coding_engine: The coding engine for the conversation this turn creates (CMDUI2): an engine kind (`codex`,
+            `claude_code`, `opencode`, or an ACP agent's `acp-<agent>`) or `none`, as `PUT …/coding-engine` takes it. The durable harness checks
+            it exactly as that route does (in an agent's conversation, one of the engines the agent lists; an
+            engine the organization can use now), runs this first turn on it and saves it on the new
+            conversation before the stream opens. A refused choice is not saved and the turn runs on the
+            person's default engine; read the conversation's `GET …/sandbox` `codingEngine` to see which held.
+            Ignored by today's loop and on a follow-up turn.
+
+        :param repository: GIT-FLOW (WP-26): the GitHub repository for the conversation this turn creates (the composer's chip), as
+            `PUT …/repository` takes it. The durable harness checks it as that route does and refuses the turn with
+            its code (`AGENT_HARNESS_REPOSITORY_NEEDS_ENGINE`, `…_TOOLSET_MISSING`, `…_NOT_GITHUB`); an admitted
+            turn pins it and saves it on the new conversation. Ignored by today's loop and on a follow-up turn.
+
+        :param harness: Which harness a chat turn asks for; the server decides. `durable`: an
+            assistant turn in `agent` mode asks for the durable agent harness,
+            admitted when the organization's agent harness is on (Labs \"Agent
+            harness\"); other modes ignore it. `legacy`: the person chose the
+            classic chat (CTL-7). It is honoured for a conversation with no
+            durable turns, unless the agent has an engine profile and so runs
+            only on the harness. A conversation already on the harness stays
+            there. Absent: the server's default for the turn.
+
+        :param gates: G-03..G-05: run gates for this turn, enforced by the agent harness where the thing they govern happens, never
+            by the prompt. `dryRun`: reads run; every write, send, delete or other outside effect is recorded as what the
+            run would have done and never made. `planApproval`: nothing but reads runs until a person approves the plan the
+            run submits; a declined plan ends the run. `verify`: deterministic checks (a workspace file exists and opens,
+            a JSON file matches a schema, every citation's quoted text is in its source, a command such as the tests exits
+            0) run when the run says it is done; the run's timeline reads `verified` or `unverified` with reasons. A gate
+            only narrows what a run may do, so any sender may ask for one. A gated turn the harness does not serve is
+            refused (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`), never run ungated on today's loop. Gates on a turn of an agent's
+            conversation hold its helpers too (a dry run's sub-agents are dry runs). WP-64: a message that answers a question
+            from a gated run is held to that run's gates; when today's loop would serve it (the agent runtime turned off
+            for the workspace, a body the harness cannot take, admission unavailable) it is refused with 409
+            `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME` (\"This agent's safety settings need the agent runtime, which is turned
+            off for this workspace. Ask an admin to turn it on.\"), or 503 `HTTP_AGENT_HARNESS_RUN_CONFIG_UNAVAILABLE`
+            when that cannot be checked. A gated agent is refused the same way by today's loop itself.
+
+        :param command: Run one of the caller's /commands (SLASH1): a skill marked usable as a
+            command (`GET /skills?invocation=user` lists them). The server expands
+            it before the turn reaches any executor, so `query` becomes the
+            expanded text and the conversation records the command, its version
+            and arguments. When `command` is set, `query` must be empty or the
+            command as typed (`/name args`). Plain-text clients may instead send
+            `query` starting with `/name`; text that names none of the caller's
+            commands is sent as text. Errors carry `error.code`: HTTP 404
+            `HTTP_COMMAND_NOT_FOUND`; HTTP 400 `HTTP_COMMAND_ARGUMENT_MISSING` or
+            `HTTP_COMMAND_ARGUMENT_INVALID` (the message names the arguments at fault),
+            `HTTP_COMMAND_TOO_LONG`,
+            `HTTP_COMMAND_NOT_APPROVED` (the safety check held the skill back) or
+            `HTTP_COMMAND_SAVED_BY_AGENT` (it holds text an agent saved, or whose sources aren't known: ask for it
+            by name in a message instead). HTTP 503 means the command can't
+            be expanded or its skill can't be checked right now; send it again.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -3234,16 +4012,20 @@ class Agents(BaseSDK):
             base_url = self._get_url(base_url, url_variables)
 
         request = models_.StreamAgentConversationRequest(
+            idempotency_key=idempotency_key,
             agent_key=agent_key,
             body=models_.AgentStreamCreateConversationRequest(
+                no_sources=no_sources,
                 query=query,
                 record_ids=utils.unmarshal(record_ids, Optional[List[str]]),
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 applied_filters=utils.get_pydantic_model(
-                    applied_filters, Optional[models_.AppliedFilters]
+                    applied_filters, Optional[models_.AppliedFiltersInput]
                 ),
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
                 project_id=project_id,
                 project_visibility=project_visibility,
@@ -3260,11 +4042,25 @@ class Agents(BaseSDK):
                 ),
                 include_retrieval_context=include_retrieval_context,
                 keyword_search_budget=keyword_search_budget,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                code_vector_scope=code_vector_scope,
                 tool_approval=utils.get_pydantic_model(
                     tool_approval, Optional[models_.ToolApprovalAnswer]
                 ),
                 run_id=run_id,
                 reasoning_effort=reasoning_effort,
+                coding_engine=coding_engine,
+                repository=utils.get_pydantic_model(
+                    repository, Optional[models_.AgentHarnessSessionRepositoryRequest]
+                ),
+                harness=harness,
+                gates=utils.get_pydantic_model(gates, Optional[models_.TurnRunGates]),
+                command=utils.get_pydantic_model(
+                    command, Optional[models_.ChatCommandInvocation]
+                ),
             ),
         )
 
@@ -3330,14 +4126,14 @@ class Agents(BaseSDK):
                 data_required=False,
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404", "409"], "application/json"
+            http_res, ["400", "401", "403", "404", "409", "424"], "application/json"
         ):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
             )
             raise errors.ErrorResponse(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
@@ -3365,17 +4161,22 @@ class Agents(BaseSDK):
         agent_key: str,
         conversation_id: str,
         query: str,
-        chat_mode: models_.AgentAddMessageStreamRequestChatMode,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        idempotency_key: Optional[str] = None,
+        no_sources: Optional[bool] = None,
+        record_ids: Optional[Iterable[str]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         applied_filters: Optional[
-            Union[models_.AppliedFilters, models_.AppliedFiltersTypedDict]
+            Union[models_.AppliedFiltersInput, models_.AppliedFiltersInputTypedDict]
         ] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
+        chat_mode: Optional[models_.AgentAddMessageStreamRequestChatMode] = None,
         model_key: Optional[str] = None,
         model_name: Optional[str] = None,
         model_friendly_name: Optional[str] = None,
@@ -3390,12 +4191,26 @@ class Agents(BaseSDK):
         keyword_search_budget: Optional[
             models_.AgentAddMessageStreamRequestKeywordSearchBudget
         ] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
+        code_vector_scope: Optional[
+            models_.AgentAddMessageStreamRequestCodeVectorScope
+        ] = None,
         tool_approval: Optional[
             Union[models_.ToolApprovalAnswer, models_.ToolApprovalAnswerTypedDict]
         ] = None,
         run_id: Optional[str] = None,
         reasoning_effort: Optional[
             models_.AgentAddMessageStreamRequestReasoningEffort
+        ] = None,
+        harness: Optional[models_.AssistantHarness] = None,
+        gates: Optional[
+            Union[models_.TurnRunGates, models_.TurnRunGatesTypedDict]
+        ] = None,
+        command: Optional[
+            Union[models_.ChatCommandInvocation, models_.ChatCommandInvocationTypedDict]
         ] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
@@ -3408,8 +4223,9 @@ class Agents(BaseSDK):
         assistant reply over SSE.
 
         AG-UI is the sole wire protocol. The request must include
-        `chatMode: quick`; see `AgentMessageStreamSSEEvent` for the event
-        vocabulary.
+        `chatMode`; see `AgentMessageStreamSSEEvent` for the event
+        vocabulary. The server decides, in this one request, whether the
+        durable agent harness or the agent loop answers.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -3420,9 +4236,23 @@ class Agents(BaseSDK):
             Saved as a new `user_query` message before the upstream AI stream
             starts.
 
-        :param chat_mode: Execution mode. Scoped agent conversations support only `quick`.
-            Required on the `/stream` route; optional on the non-streaming
-            route.
+        :param idempotency_key: Names this turn so a client can send it again without a second run:
+            a turn the durable agent harness admitted under the same key streams
+            that run again. Without it, the body's `runId` names the turn.
+            1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
+
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            `appliedFilters.narrowed` is `true`: that question comes from a
+            project the chat has left since, and no source is searched.
+
+        :param record_ids: Record ids (UUIDs) to limit this turn to, with everything under
+            them. The same as listing them in `filters.records`; both lists
+            are merged.
 
         :param filters: Optional retrieval scope (`apps` / `kb`) for this turn. Each id must
             be a valid UUID. Omit to let the agent use its stored defaults;
@@ -3433,6 +4263,12 @@ class Agents(BaseSDK):
 
         :param attachments: Uploaded attachments to ground this turn. Each entry references a
             record id returned from the agent attachment upload endpoint.
+
+        :param chat_mode: Execution mode. The server routes each turn: `quick`, `auto`,
+            `react` and `deep` run on the durable agent harness when it is on
+            for the organization; `planExecute` (old name `verification`) on
+            the agent loop. Required on the `/stream` route; optional on the
+            non-streaming route.
 
         :param model_key: AI model configuration id override for this turn. Omit to use the
             agent's default model. A key that names no configured model is not
@@ -3462,22 +4298,109 @@ class Agents(BaseSDK):
             own `default` below when omitted — a missing flag is not uniformly
             `true`. Omitting the whole object applies every default.
 
-        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer.
+        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames.
         :param keyword_search_budget: How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full.
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param tool_approval: The person's answer to a tool approval card. The web app sends it with the query
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this run. Send it here to enable
+        :param run_id: Client-generated identifier for this turn. Send it here to enable
             `POST /agents/{agentKey}/conversations/{conversationId}/cancel
             {runId}` while the stream is still generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param reasoning_effort: Reasoning effort for this turn, for models that support it. Stored on
             the conversation's model info and forwarded to the AI backend.
+
+        :param harness: Which harness a chat turn asks for; the server decides. `durable`: an
+            assistant turn in `agent` mode asks for the durable agent harness,
+            admitted when the organization's agent harness is on (Labs \"Agent
+            harness\"); other modes ignore it. `legacy`: the person chose the
+            classic chat (CTL-7). It is honoured for a conversation with no
+            durable turns, unless the agent has an engine profile and so runs
+            only on the harness. A conversation already on the harness stays
+            there. Absent: the server's default for the turn.
+
+        :param gates: G-03..G-05: run gates for this turn, enforced by the agent harness where the thing they govern happens, never
+            by the prompt. `dryRun`: reads run; every write, send, delete or other outside effect is recorded as what the
+            run would have done and never made. `planApproval`: nothing but reads runs until a person approves the plan the
+            run submits; a declined plan ends the run. `verify`: deterministic checks (a workspace file exists and opens,
+            a JSON file matches a schema, every citation's quoted text is in its source, a command such as the tests exits
+            0) run when the run says it is done; the run's timeline reads `verified` or `unverified` with reasons. A gate
+            only narrows what a run may do, so any sender may ask for one. A gated turn the harness does not serve is
+            refused (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`), never run ungated on today's loop. Gates on a turn of an agent's
+            conversation hold its helpers too (a dry run's sub-agents are dry runs). WP-64: a message that answers a question
+            from a gated run is held to that run's gates; when today's loop would serve it (the agent runtime turned off
+            for the workspace, a body the harness cannot take, admission unavailable) it is refused with 409
+            `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME` (\"This agent's safety settings need the agent runtime, which is turned
+            off for this workspace. Ask an admin to turn it on.\"), or 503 `HTTP_AGENT_HARNESS_RUN_CONFIG_UNAVAILABLE`
+            when that cannot be checked. A gated agent is refused the same way by today's loop itself.
+
+        :param command: Run one of the caller's /commands (SLASH1): a skill marked usable as a
+            command (`GET /skills?invocation=user` lists them). The server expands
+            it before the turn reaches any executor, so `query` becomes the
+            expanded text and the conversation records the command, its version
+            and arguments. When `command` is set, `query` must be empty or the
+            command as typed (`/name args`). Plain-text clients may instead send
+            `query` starting with `/name`; text that names none of the caller's
+            commands is sent as text. Errors carry `error.code`: HTTP 404
+            `HTTP_COMMAND_NOT_FOUND`; HTTP 400 `HTTP_COMMAND_ARGUMENT_MISSING` or
+            `HTTP_COMMAND_ARGUMENT_INVALID` (the message names the arguments at fault),
+            `HTTP_COMMAND_TOO_LONG`,
+            `HTTP_COMMAND_NOT_APPROVED` (the safety check held the skill back) or
+            `HTTP_COMMAND_SAVED_BY_AGENT` (it holds text an agent saved, or whose sources aren't known: ask for it
+            by name in a message instead). HTTP 503 means the command can't
+            be expanded or its skill can't be checked right now; send it again.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -3495,16 +4418,21 @@ class Agents(BaseSDK):
             base_url = self._get_url(base_url, url_variables)
 
         request = models_.StreamAgentConversationMessageRequest(
+            idempotency_key=idempotency_key,
             agent_key=agent_key,
             conversation_id=conversation_id,
             body=models_.AgentAddMessageStreamRequest(
+                no_sources=no_sources,
                 query=query,
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                record_ids=utils.unmarshal(record_ids, Optional[List[str]]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 applied_filters=utils.get_pydantic_model(
-                    applied_filters, Optional[models_.AppliedFilters]
+                    applied_filters, Optional[models_.AppliedFiltersInput]
                 ),
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
                 chat_mode=chat_mode,
                 model_key=model_key,
@@ -3519,11 +4447,21 @@ class Agents(BaseSDK):
                 ),
                 include_retrieval_context=include_retrieval_context,
                 keyword_search_budget=keyword_search_budget,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                code_vector_scope=code_vector_scope,
                 tool_approval=utils.get_pydantic_model(
                     tool_approval, Optional[models_.ToolApprovalAnswer]
                 ),
                 run_id=run_id,
                 reasoning_effort=reasoning_effort,
+                harness=harness,
+                gates=utils.get_pydantic_model(gates, Optional[models_.TurnRunGates]),
+                command=utils.get_pydantic_model(
+                    command, Optional[models_.ChatCommandInvocation]
+                ),
             ),
         )
 
@@ -3584,13 +4522,17 @@ class Agents(BaseSDK):
                 client_ref=self,
                 data_required=False,
             )
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res,
+            ["400", "401", "403", "404", "409", "422", "424"],
+            "application/json",
+        ):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
             )
             raise errors.ErrorResponse(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
@@ -3618,17 +4560,22 @@ class Agents(BaseSDK):
         agent_key: str,
         conversation_id: str,
         query: str,
-        chat_mode: models_.AgentAddMessageStreamRequestChatMode,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        idempotency_key: Optional[str] = None,
+        no_sources: Optional[bool] = None,
+        record_ids: Optional[Iterable[str]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         applied_filters: Optional[
-            Union[models_.AppliedFilters, models_.AppliedFiltersTypedDict]
+            Union[models_.AppliedFiltersInput, models_.AppliedFiltersInputTypedDict]
         ] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
+        chat_mode: Optional[models_.AgentAddMessageStreamRequestChatMode] = None,
         model_key: Optional[str] = None,
         model_name: Optional[str] = None,
         model_friendly_name: Optional[str] = None,
@@ -3643,12 +4590,26 @@ class Agents(BaseSDK):
         keyword_search_budget: Optional[
             models_.AgentAddMessageStreamRequestKeywordSearchBudget
         ] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
+        code_vector_scope: Optional[
+            models_.AgentAddMessageStreamRequestCodeVectorScope
+        ] = None,
         tool_approval: Optional[
             Union[models_.ToolApprovalAnswer, models_.ToolApprovalAnswerTypedDict]
         ] = None,
         run_id: Optional[str] = None,
         reasoning_effort: Optional[
             models_.AgentAddMessageStreamRequestReasoningEffort
+        ] = None,
+        harness: Optional[models_.AssistantHarness] = None,
+        gates: Optional[
+            Union[models_.TurnRunGates, models_.TurnRunGatesTypedDict]
+        ] = None,
+        command: Optional[
+            Union[models_.ChatCommandInvocation, models_.ChatCommandInvocationTypedDict]
         ] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
         server_url: Optional[str] = None,
@@ -3661,8 +4622,9 @@ class Agents(BaseSDK):
         assistant reply over SSE.
 
         AG-UI is the sole wire protocol. The request must include
-        `chatMode: quick`; see `AgentMessageStreamSSEEvent` for the event
-        vocabulary.
+        `chatMode`; see `AgentMessageStreamSSEEvent` for the event
+        vocabulary. The server decides, in this one request, whether the
+        durable agent harness or the agent loop answers.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -3673,9 +4635,23 @@ class Agents(BaseSDK):
             Saved as a new `user_query` message before the upstream AI stream
             starts.
 
-        :param chat_mode: Execution mode. Scoped agent conversations support only `quick`.
-            Required on the `/stream` route; optional on the non-streaming
-            route.
+        :param idempotency_key: Names this turn so a client can send it again without a second run:
+            a turn the durable agent harness admitted under the same key streams
+            that run again. Without it, the body's `runId` names the turn.
+            1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
+
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            `appliedFilters.narrowed` is `true`: that question comes from a
+            project the chat has left since, and no source is searched.
+
+        :param record_ids: Record ids (UUIDs) to limit this turn to, with everything under
+            them. The same as listing them in `filters.records`; both lists
+            are merged.
 
         :param filters: Optional retrieval scope (`apps` / `kb`) for this turn. Each id must
             be a valid UUID. Omit to let the agent use its stored defaults;
@@ -3686,6 +4662,12 @@ class Agents(BaseSDK):
 
         :param attachments: Uploaded attachments to ground this turn. Each entry references a
             record id returned from the agent attachment upload endpoint.
+
+        :param chat_mode: Execution mode. The server routes each turn: `quick`, `auto`,
+            `react` and `deep` run on the durable agent harness when it is on
+            for the organization; `planExecute` (old name `verification`) on
+            the agent loop. Required on the `/stream` route; optional on the
+            non-streaming route.
 
         :param model_key: AI model configuration id override for this turn. Omit to use the
             agent's default model. A key that names no configured model is not
@@ -3715,22 +4697,109 @@ class Agents(BaseSDK):
             own `default` below when omitted — a missing flag is not uniformly
             `true`. Omitting the whole object applies every default.
 
-        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer.
+        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames.
         :param keyword_search_budget: How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full.
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param tool_approval: The person's answer to a tool approval card. The web app sends it with the query
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this run. Send it here to enable
+        :param run_id: Client-generated identifier for this turn. Send it here to enable
             `POST /agents/{agentKey}/conversations/{conversationId}/cancel
             {runId}` while the stream is still generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param reasoning_effort: Reasoning effort for this turn, for models that support it. Stored on
             the conversation's model info and forwarded to the AI backend.
+
+        :param harness: Which harness a chat turn asks for; the server decides. `durable`: an
+            assistant turn in `agent` mode asks for the durable agent harness,
+            admitted when the organization's agent harness is on (Labs \"Agent
+            harness\"); other modes ignore it. `legacy`: the person chose the
+            classic chat (CTL-7). It is honoured for a conversation with no
+            durable turns, unless the agent has an engine profile and so runs
+            only on the harness. A conversation already on the harness stays
+            there. Absent: the server's default for the turn.
+
+        :param gates: G-03..G-05: run gates for this turn, enforced by the agent harness where the thing they govern happens, never
+            by the prompt. `dryRun`: reads run; every write, send, delete or other outside effect is recorded as what the
+            run would have done and never made. `planApproval`: nothing but reads runs until a person approves the plan the
+            run submits; a declined plan ends the run. `verify`: deterministic checks (a workspace file exists and opens,
+            a JSON file matches a schema, every citation's quoted text is in its source, a command such as the tests exits
+            0) run when the run says it is done; the run's timeline reads `verified` or `unverified` with reasons. A gate
+            only narrows what a run may do, so any sender may ask for one. A gated turn the harness does not serve is
+            refused (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`), never run ungated on today's loop. Gates on a turn of an agent's
+            conversation hold its helpers too (a dry run's sub-agents are dry runs). WP-64: a message that answers a question
+            from a gated run is held to that run's gates; when today's loop would serve it (the agent runtime turned off
+            for the workspace, a body the harness cannot take, admission unavailable) it is refused with 409
+            `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME` (\"This agent's safety settings need the agent runtime, which is turned
+            off for this workspace. Ask an admin to turn it on.\"), or 503 `HTTP_AGENT_HARNESS_RUN_CONFIG_UNAVAILABLE`
+            when that cannot be checked. A gated agent is refused the same way by today's loop itself.
+
+        :param command: Run one of the caller's /commands (SLASH1): a skill marked usable as a
+            command (`GET /skills?invocation=user` lists them). The server expands
+            it before the turn reaches any executor, so `query` becomes the
+            expanded text and the conversation records the command, its version
+            and arguments. When `command` is set, `query` must be empty or the
+            command as typed (`/name args`). Plain-text clients may instead send
+            `query` starting with `/name`; text that names none of the caller's
+            commands is sent as text. Errors carry `error.code`: HTTP 404
+            `HTTP_COMMAND_NOT_FOUND`; HTTP 400 `HTTP_COMMAND_ARGUMENT_MISSING` or
+            `HTTP_COMMAND_ARGUMENT_INVALID` (the message names the arguments at fault),
+            `HTTP_COMMAND_TOO_LONG`,
+            `HTTP_COMMAND_NOT_APPROVED` (the safety check held the skill back) or
+            `HTTP_COMMAND_SAVED_BY_AGENT` (it holds text an agent saved, or whose sources aren't known: ask for it
+            by name in a message instead). HTTP 503 means the command can't
+            be expanded or its skill can't be checked right now; send it again.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -3748,16 +4817,21 @@ class Agents(BaseSDK):
             base_url = self._get_url(base_url, url_variables)
 
         request = models_.StreamAgentConversationMessageRequest(
+            idempotency_key=idempotency_key,
             agent_key=agent_key,
             conversation_id=conversation_id,
             body=models_.AgentAddMessageStreamRequest(
+                no_sources=no_sources,
                 query=query,
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                record_ids=utils.unmarshal(record_ids, Optional[List[str]]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 applied_filters=utils.get_pydantic_model(
-                    applied_filters, Optional[models_.AppliedFilters]
+                    applied_filters, Optional[models_.AppliedFiltersInput]
                 ),
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
                 chat_mode=chat_mode,
                 model_key=model_key,
@@ -3772,11 +4846,21 @@ class Agents(BaseSDK):
                 ),
                 include_retrieval_context=include_retrieval_context,
                 keyword_search_budget=keyword_search_budget,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                code_vector_scope=code_vector_scope,
                 tool_approval=utils.get_pydantic_model(
                     tool_approval, Optional[models_.ToolApprovalAnswer]
                 ),
                 run_id=run_id,
                 reasoning_effort=reasoning_effort,
+                harness=harness,
+                gates=utils.get_pydantic_model(gates, Optional[models_.TurnRunGates]),
+                command=utils.get_pydantic_model(
+                    command, Optional[models_.ChatCommandInvocation]
+                ),
             ),
         )
 
@@ -3837,13 +4921,17 @@ class Agents(BaseSDK):
                 client_ref=self,
                 data_required=False,
             )
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res,
+            ["400", "401", "403", "404", "409", "422", "424"],
+            "application/json",
+        ):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
             )
             raise errors.ErrorResponse(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
@@ -3872,14 +4960,22 @@ class Agents(BaseSDK):
         conversation_id: str,
         message_id: str,
         chat_mode: models_.AgentRegenerateRequestChatMode,
+        idempotency_key: Optional[str] = None,
+        no_sources: Optional[bool] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
         query: Optional[str] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         answers: Optional[str] = None,
         model_key: Optional[str] = None,
         model_name: Optional[str] = None,
@@ -3915,7 +5011,7 @@ class Agents(BaseSDK):
 
         **Request body:**
 
-        `chatMode: quick` is required. Other fields are optional and reuse
+        `chatMode` is required. Other fields are optional and reuse
         the original model/context when omitted. The body supports:
         - `query` and `attachments` (an edited question and its files, as on the assistant endpoint)
         - `filters`
@@ -3943,6 +5039,19 @@ class Agents(BaseSDK):
         conversation lookup or regenerate rules are reported as
         `RUN_ERROR` events after stream initialization.
 
+        **Routing (one request)**
+
+        The server decides whether the durable agent harness or today's
+        loop regenerates the answer, as it does for a new message, and the
+        answer streams on this response either way. On the durable harness
+        the stored question is asked again, the first `conversation_created`
+        frame carries the conversation's id and `runId`, and each frame an
+        SSE `id`: a client whose connection drops follows the same run with
+        `GET .../runs/{runId}/stream` and `Last-Event-ID`. The body's
+        `runId` (or `Idempotency-Key`) names the regenerate, so sending it
+        again streams the same run. A refusal answers its HTTP error before
+        any SSE byte.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -3950,10 +5059,63 @@ class Agents(BaseSDK):
         :param conversation_id: ID of the agent conversation containing the target message.
         :param message_id: ID of the bot-response message to regenerate.
         :param chat_mode:
+        :param idempotency_key: Names this turn so a client can send it again without a second run:
+            a turn the durable agent harness admitted under the same key streams
+            that run again. Without it, the body's `runId` names the turn.
+            1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
+
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            the question was stored with `appliedFilters.narrowed` `true`: it
+            comes from a project the chat has left since, and no source is
+            searched.
+
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
         :param query: The edited question to answer in place of the stored one. Only the
-            last question of a conversation can be edited, and not one that ran
-            an approved action or is itself a tool-approval or question-card
-            answer. A turn that went through an answered question card can be
+            last question of a conversation can be edited, and not one whose
+            answer ran an action or that is itself a tool-approval or question-card
+            answer. An answer saved before actions were marked on it may not say
+            that it ran one, so its question may still be edited: do not rely on
+            this refusal alone to keep an action from running again. A turn that went through an answered question card can be
             edited: the question is rewritten and the whole turn, including its
             card and the card's answers, is replaced by the new answer. A card
             turn that spans more than 50 saved rows cannot be edited; the
@@ -3969,7 +5131,11 @@ class Agents(BaseSDK):
             edit. Files are not deleted when removed from a question: a fork
             of the chat may still refer to them.
 
-        :param filters: What retrieval is narrowed to for a turn: whole apps, and selections below app
+        :param filters: `null`, for `filters` or for any source list in it, means not given: the request runs as
+            if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+            An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+            What retrieval is narrowed to for a turn: whole apps, and selections below app
             level (record groups, folders, records). The keys are a union. For **org assistant**
             chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
             or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -3981,9 +5147,10 @@ class Agents(BaseSDK):
             them. A selected node that does not exist or that the caller cannot read contributes
             nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
             for that; a chat turn is not failed, its search simply finds nothing.
-            At most 200 ids may be sent in one request, counted across all keys, and every id must
-            be a valid UUID. A key this schema does not list is refused with 400; the message names
-            the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+            At most 200 ids may be sent in one request, counted across the id lists above (`people`
+            has its own limits and does not count), and every id in the lists above must be a valid UUID.
+            A key this schema does not list is refused with 400; the message names the key and lists
+            the allowed ones. A value of the wrong type is refused with 400 too.
 
             A selection that covers more than the configured number of nodes (50,000 by default),
             or that touches a source still being prepared for folder-level search, is refused:
@@ -4019,13 +5186,17 @@ class Agents(BaseSDK):
 
         :param tools: Optional list of tool identifiers (fully-qualified action names
             such as `jira.create_issue`) the agent may invoke when
-            regenerating. Applicable only in agent chat modes. Regenerating
+            regenerating. When omitted the agent may use any configured tool;
+            an empty list leaves out all of them. A chat in a project never gets
+            more than the project's own tools.
+            Applicable only in agent chat modes. Regenerating
             in the assistant's agent mode, web search is not governed by this
             list; `agentCapabilities.webSearch` turns it on or off.
             Regenerating a named agent's message (`AgentRegenerateRequest`),
             a list that leaves out `web_search` turns off the agent's web
             search for the turn, even when `agentCapabilities.webSearch` is
-            true.
+            true. `agentCapabilities.actions` set to `false` leaves out every
+            toolset and MCP tool, whatever this list names.
 
         :param protocol: AG-UI is the only supported wire protocol. When present must be
             `\"agui\"`. Omitting the field is equivalent — the server always
@@ -4041,13 +5212,23 @@ class Agents(BaseSDK):
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this regeneration run. Send it
+        :param run_id: Client-generated identifier for this regeneration. Send it
             here to enable `POST .../cancel {runId}` while it is still
             generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -4065,15 +5246,23 @@ class Agents(BaseSDK):
             base_url = self._get_url(base_url, url_variables)
 
         request = models_.RegenerateAgentConversationMessageRequest(
+            idempotency_key=idempotency_key,
             agent_key=agent_key,
             conversation_id=conversation_id,
             message_id=message_id,
             body=models_.AgentRegenerateRequest(
+                no_sources=no_sources,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
                 query=query,
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 answers=answers,
                 model_key=model_key,
                 model_name=model_name,
@@ -4151,13 +5340,17 @@ class Agents(BaseSDK):
                 client_ref=self,
                 data_required=False,
             )
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res,
+            ["400", "401", "403", "404", "409", "422", "424"],
+            "application/json",
+        ):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
             )
             raise errors.ErrorResponse(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             http_res_text = utils.stream_to_text(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
@@ -4186,14 +5379,22 @@ class Agents(BaseSDK):
         conversation_id: str,
         message_id: str,
         chat_mode: models_.AgentRegenerateRequestChatMode,
+        idempotency_key: Optional[str] = None,
+        no_sources: Optional[bool] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
         query: Optional[str] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         answers: Optional[str] = None,
         model_key: Optional[str] = None,
         model_name: Optional[str] = None,
@@ -4229,7 +5430,7 @@ class Agents(BaseSDK):
 
         **Request body:**
 
-        `chatMode: quick` is required. Other fields are optional and reuse
+        `chatMode` is required. Other fields are optional and reuse
         the original model/context when omitted. The body supports:
         - `query` and `attachments` (an edited question and its files, as on the assistant endpoint)
         - `filters`
@@ -4257,6 +5458,19 @@ class Agents(BaseSDK):
         conversation lookup or regenerate rules are reported as
         `RUN_ERROR` events after stream initialization.
 
+        **Routing (one request)**
+
+        The server decides whether the durable agent harness or today's
+        loop regenerates the answer, as it does for a new message, and the
+        answer streams on this response either way. On the durable harness
+        the stored question is asked again, the first `conversation_created`
+        frame carries the conversation's id and `runId`, and each frame an
+        SSE `id`: a client whose connection drops follows the same run with
+        `GET .../runs/{runId}/stream` and `Last-Event-ID`. The body's
+        `runId` (or `Idempotency-Key`) names the regenerate, so sending it
+        again streams the same run. A refusal answers its HTTP error before
+        any SSE byte.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -4264,10 +5478,63 @@ class Agents(BaseSDK):
         :param conversation_id: ID of the agent conversation containing the target message.
         :param message_id: ID of the bot-response message to regenerate.
         :param chat_mode:
+        :param idempotency_key: Names this turn so a client can send it again without a second run:
+            a turn the durable agent harness admitted under the same key streams
+            that run again. Without it, the body's `runId` names the turn.
+            1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
+
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            the question was stored with `appliedFilters.narrowed` `true`: it
+            comes from a project the chat has left since, and no source is
+            searched.
+
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
         :param query: The edited question to answer in place of the stored one. Only the
-            last question of a conversation can be edited, and not one that ran
-            an approved action or is itself a tool-approval or question-card
-            answer. A turn that went through an answered question card can be
+            last question of a conversation can be edited, and not one whose
+            answer ran an action or that is itself a tool-approval or question-card
+            answer. An answer saved before actions were marked on it may not say
+            that it ran one, so its question may still be edited: do not rely on
+            this refusal alone to keep an action from running again. A turn that went through an answered question card can be
             edited: the question is rewritten and the whole turn, including its
             card and the card's answers, is replaced by the new answer. A card
             turn that spans more than 50 saved rows cannot be edited; the
@@ -4283,7 +5550,11 @@ class Agents(BaseSDK):
             edit. Files are not deleted when removed from a question: a fork
             of the chat may still refer to them.
 
-        :param filters: What retrieval is narrowed to for a turn: whole apps, and selections below app
+        :param filters: `null`, for `filters` or for any source list in it, means not given: the request runs as
+            if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+            An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+            What retrieval is narrowed to for a turn: whole apps, and selections below app
             level (record groups, folders, records). The keys are a union. For **org assistant**
             chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
             or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -4295,9 +5566,10 @@ class Agents(BaseSDK):
             them. A selected node that does not exist or that the caller cannot read contributes
             nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
             for that; a chat turn is not failed, its search simply finds nothing.
-            At most 200 ids may be sent in one request, counted across all keys, and every id must
-            be a valid UUID. A key this schema does not list is refused with 400; the message names
-            the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+            At most 200 ids may be sent in one request, counted across the id lists above (`people`
+            has its own limits and does not count), and every id in the lists above must be a valid UUID.
+            A key this schema does not list is refused with 400; the message names the key and lists
+            the allowed ones. A value of the wrong type is refused with 400 too.
 
             A selection that covers more than the configured number of nodes (50,000 by default),
             or that touches a source still being prepared for folder-level search, is refused:
@@ -4333,13 +5605,17 @@ class Agents(BaseSDK):
 
         :param tools: Optional list of tool identifiers (fully-qualified action names
             such as `jira.create_issue`) the agent may invoke when
-            regenerating. Applicable only in agent chat modes. Regenerating
+            regenerating. When omitted the agent may use any configured tool;
+            an empty list leaves out all of them. A chat in a project never gets
+            more than the project's own tools.
+            Applicable only in agent chat modes. Regenerating
             in the assistant's agent mode, web search is not governed by this
             list; `agentCapabilities.webSearch` turns it on or off.
             Regenerating a named agent's message (`AgentRegenerateRequest`),
             a list that leaves out `web_search` turns off the agent's web
             search for the turn, even when `agentCapabilities.webSearch` is
-            true.
+            true. `agentCapabilities.actions` set to `false` leaves out every
+            toolset and MCP tool, whatever this list names.
 
         :param protocol: AG-UI is the only supported wire protocol. When present must be
             `\"agui\"`. Omitting the field is equivalent — the server always
@@ -4355,13 +5631,23 @@ class Agents(BaseSDK):
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this regeneration run. Send it
+        :param run_id: Client-generated identifier for this regeneration. Send it
             here to enable `POST .../cancel {runId}` while it is still
             generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -4379,15 +5665,23 @@ class Agents(BaseSDK):
             base_url = self._get_url(base_url, url_variables)
 
         request = models_.RegenerateAgentConversationMessageRequest(
+            idempotency_key=idempotency_key,
             agent_key=agent_key,
             conversation_id=conversation_id,
             message_id=message_id,
             body=models_.AgentRegenerateRequest(
+                no_sources=no_sources,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
                 query=query,
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 answers=answers,
                 model_key=model_key,
                 model_name=model_name,
@@ -4465,13 +5759,17 @@ class Agents(BaseSDK):
                 client_ref=self,
                 data_required=False,
             )
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res,
+            ["400", "401", "403", "404", "409", "422", "424"],
+            "application/json",
+        ):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
             )
             raise errors.ErrorResponse(response_data, http_res, http_res_text)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             http_res_text = await utils.stream_to_text_async(http_res)
             response_data = unmarshal_json_response(
                 errors.ErrorResponseData, http_res, http_res_text
@@ -4510,7 +5808,19 @@ class Agents(BaseSDK):
         caller, including every message up to and including `messageId`. The
         original conversation is left unchanged.
 
-        Only the owner of the conversation can fork it; anyone else gets 404.
+        Only the owner of the conversation can fork it, unless collaborative
+        chats are on, where the rules of `forkConversation` apply. Anyone else
+        gets 404.
+
+        The copy stands on its own. Copied messages keep their text, saved
+        steps (`parts`) and attachments and are marked `copied: true`, but
+        they name none of the original's runs: a run's timeline, follow-ups
+        and activity are read only through the conversation it ran in.
+        Citations become new documents of the fork's own, so erasing either
+        conversation leaves the other whole. A collaborator's turn becomes a
+        placeholder (`foreignTurn: true`). A fork of a conversation on the
+        durable agent harness stays on it, with a workspace of its own that
+        starts empty.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -4590,7 +5900,7 @@ class Agents(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -4623,7 +5933,19 @@ class Agents(BaseSDK):
         caller, including every message up to and including `messageId`. The
         original conversation is left unchanged.
 
-        Only the owner of the conversation can fork it; anyone else gets 404.
+        Only the owner of the conversation can fork it, unless collaborative
+        chats are on, where the rules of `forkConversation` apply. Anyone else
+        gets 404.
+
+        The copy stands on its own. Copied messages keep their text, saved
+        steps (`parts`) and attachments and are marked `copied: true`, but
+        they name none of the original's runs: a run's timeline, follow-ups
+        and activity are read only through the conversation it ran in.
+        Citations become new documents of the fork's own, so erasing either
+        conversation leaves the other whole. A collaborator's turn becomes a
+        placeholder (`foreignTurn: true`). A fork of a conversation on the
+        durable agent harness stays on it, with a workspace of its own that
+        starts empty.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -4703,7 +6025,7 @@ class Agents(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -4754,6 +6076,14 @@ class Agents(BaseSDK):
         `runId` that exists but was registered under a different
         conversation (even one owned by the same caller) is rejected with
         `403`, same as a `runId` owned by a different user/org.
+
+        **Durable turns**
+
+        When the durable agent harness took the turn, this route stops it
+        too: `runId` may be the one the turn was sent with or the durable
+        run's own (from `conversation_created`), and the answer is
+        `{ cancelled: true }` once the cancel is recorded. Closing the
+        stream does not stop a durable turn; this route does.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -4897,6 +6227,14 @@ class Agents(BaseSDK):
         `runId` that exists but was registered under a different
         conversation (even one owned by the same caller) is rejected with
         `403`, same as a `runId` owned by a different user/org.
+
+        **Durable turns**
+
+        When the durable agent harness took the turn, this route stops it
+        too: `runId` may be the one the turn was sent with or the durable
+        run's own (from `conversation_created`), and the answer is
+        `{ cancelled: true }` once the cancel is recorded. Closing the
+        stream does not stop a durable turn; this route does.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -5291,14 +6629,18 @@ class Agents(BaseSDK):
         agent_key: str,
         conversation_id: str,
         query: str,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        no_sources: Optional[bool] = None,
+        record_ids: Optional[Iterable[str]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         applied_filters: Optional[
-            Union[models_.AppliedFilters, models_.AppliedFiltersTypedDict]
+            Union[models_.AppliedFiltersInput, models_.AppliedFiltersInputTypedDict]
         ] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
         chat_mode: Optional[models_.AgentAddMessageRequestChatMode] = None,
@@ -5315,6 +6657,13 @@ class Agents(BaseSDK):
         include_retrieval_context: Optional[bool] = False,
         keyword_search_budget: Optional[
             models_.AgentAddMessageRequestKeywordSearchBudget
+        ] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
+        code_vector_scope: Optional[
+            models_.AgentAddMessageRequestCodeVectorScope
         ] = None,
         tool_approval: Optional[
             Union[models_.ToolApprovalAnswer, models_.ToolApprovalAnswerTypedDict]
@@ -5348,9 +6697,20 @@ class Agents(BaseSDK):
         Every failure after step 1 is persisted: the conversation ends with
         status `Failed`, a `failReason`, and an `error` message, and the
         response carries `X-Conversation-Id` so the caller can fetch it.
-        A 4xx from the AI backend (for example no model configured) keeps
-        its status and user-facing message; other failures return 500 with
-        a generic message.
+        A run that ends on an error answer (the model provider failed
+        partway, or the run's spending limit stopped it) is saved exactly as
+        the streaming route saves it, and is answered with that error's
+        status, not a success: 400, 403 (no access
+        to the selected model), 409 (a tool action needs an admin to
+        reconcile it), 413, 422, 424, 429, 502 or 504. A 4xx carries the
+        answer's words; a 5xx carries a generic message unless the words
+        are on PipesHub's reader-safety allowlist (messages written for the
+        reader), and the answer's words stay in the saved conversation.
+        Any other 4xx from the AI backend (for example no model
+        configured) keeps its status and user-facing message; any other 5xx
+        is a 502 (501, 503 and 504 kept) with a generic message. A successful
+        AI-service response with no answer, or an answer that could not be
+        saved, is a 500.
 
         The response arrives only when the whole answer is ready, which can
         take minutes for agent runs. Allow a generous client and proxy
@@ -5365,6 +6725,19 @@ class Agents(BaseSDK):
             Saved as a new `user_query` message before the upstream AI stream
             starts.
 
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            `appliedFilters.narrowed` is `true`: that question comes from a
+            project the chat has left since, and no source is searched.
+
+        :param record_ids: Record ids (UUIDs) to limit this turn to, with everything under
+            them. The same as listing them in `filters.records`; both lists
+            are merged.
+
         :param filters: Optional retrieval scope (`apps` / `kb`) for this turn. Each id must
             be a valid UUID. Omit to let the agent use its stored defaults;
             send `{ \"apps\": [], \"kb\": [] }` to force no knowledge sources for this turn.
@@ -5375,9 +6748,11 @@ class Agents(BaseSDK):
         :param attachments: Uploaded attachments to ground this turn. Each entry references a
             record id returned from the agent attachment upload endpoint.
 
-        :param chat_mode: Execution mode. Scoped agent conversations support only `quick`.
-            Required on the `/stream` route; optional on the non-streaming
-            route.
+        :param chat_mode: Execution mode. The server routes each turn: `quick`, `auto`,
+            `react` and `deep` run on the durable agent harness when it is on
+            for the organization; `planExecute` (old name `verification`) on
+            the agent loop. Required on the `/stream` route; optional on the
+            non-streaming route.
 
         :param model_key: AI model configuration id override for this turn. Omit to use the
             agent's default model. A key that names no configured model is not
@@ -5407,19 +6782,66 @@ class Agents(BaseSDK):
             own `default` below when omitted — a missing flag is not uniformly
             `true`. Omitting the whole object applies every default.
 
-        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer.
+        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames.
         :param keyword_search_budget: How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full.
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param tool_approval: The person's answer to a tool approval card. The web app sends it with the query
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this run. Send it here to enable
+        :param run_id: Client-generated identifier for this turn. Send it here to enable
             `POST /agents/{agentKey}/conversations/{conversationId}/cancel
             {runId}` while the stream is still generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param reasoning_effort: Reasoning effort for this turn, for models that support it. Stored on
             the conversation's model info and forwarded to the AI backend.
@@ -5443,13 +6865,17 @@ class Agents(BaseSDK):
             agent_key=agent_key,
             conversation_id=conversation_id,
             body=models_.AgentAddMessageRequest(
+                no_sources=no_sources,
                 query=query,
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                record_ids=utils.unmarshal(record_ids, Optional[List[str]]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 applied_filters=utils.get_pydantic_model(
-                    applied_filters, Optional[models_.AppliedFilters]
+                    applied_filters, Optional[models_.AppliedFiltersInput]
                 ),
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
                 chat_mode=chat_mode,
                 model_key=model_key,
@@ -5464,6 +6890,11 @@ class Agents(BaseSDK):
                 ),
                 include_retrieval_context=include_retrieval_context,
                 keyword_search_budget=keyword_search_budget,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                code_vector_scope=code_vector_scope,
                 tool_approval=utils.get_pydantic_model(
                     tool_approval, Optional[models_.ToolApprovalAnswer]
                 ),
@@ -5529,15 +6960,21 @@ class Agents(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["404", "424"], "application/json"):
+        if utils.match_response(
+            http_res, ["404", "409", "413", "422", "424"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["413", "422", "429"], "*"):
-            http_res_text = utils.stream_to_text(http_res)
-            raise errors.PipeshubDefaultError(
-                "API error occurred", http_res, http_res_text
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.AddAgentConversationMessageTooManyRequestsUnion, http_res
             )
-        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+            raise errors.AddAgentConversationMessageTooManyRequests(
+                response_data, http_res
+            )
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -5559,14 +6996,18 @@ class Agents(BaseSDK):
         agent_key: str,
         conversation_id: str,
         query: str,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        no_sources: Optional[bool] = None,
+        record_ids: Optional[Iterable[str]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         applied_filters: Optional[
-            Union[models_.AppliedFilters, models_.AppliedFiltersTypedDict]
+            Union[models_.AppliedFiltersInput, models_.AppliedFiltersInputTypedDict]
         ] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
         chat_mode: Optional[models_.AgentAddMessageRequestChatMode] = None,
@@ -5583,6 +7024,13 @@ class Agents(BaseSDK):
         include_retrieval_context: Optional[bool] = False,
         keyword_search_budget: Optional[
             models_.AgentAddMessageRequestKeywordSearchBudget
+        ] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
+        code_vector_scope: Optional[
+            models_.AgentAddMessageRequestCodeVectorScope
         ] = None,
         tool_approval: Optional[
             Union[models_.ToolApprovalAnswer, models_.ToolApprovalAnswerTypedDict]
@@ -5616,9 +7064,20 @@ class Agents(BaseSDK):
         Every failure after step 1 is persisted: the conversation ends with
         status `Failed`, a `failReason`, and an `error` message, and the
         response carries `X-Conversation-Id` so the caller can fetch it.
-        A 4xx from the AI backend (for example no model configured) keeps
-        its status and user-facing message; other failures return 500 with
-        a generic message.
+        A run that ends on an error answer (the model provider failed
+        partway, or the run's spending limit stopped it) is saved exactly as
+        the streaming route saves it, and is answered with that error's
+        status, not a success: 400, 403 (no access
+        to the selected model), 409 (a tool action needs an admin to
+        reconcile it), 413, 422, 424, 429, 502 or 504. A 4xx carries the
+        answer's words; a 5xx carries a generic message unless the words
+        are on PipesHub's reader-safety allowlist (messages written for the
+        reader), and the answer's words stay in the saved conversation.
+        Any other 4xx from the AI backend (for example no model
+        configured) keeps its status and user-facing message; any other 5xx
+        is a 502 (501, 503 and 504 kept) with a generic message. A successful
+        AI-service response with no answer, or an answer that could not be
+        saved, is a 500.
 
         The response arrives only when the whole answer is ready, which can
         take minutes for agent runs. Allow a generous client and proxy
@@ -5633,6 +7092,19 @@ class Agents(BaseSDK):
             Saved as a new `user_query` message before the upstream AI stream
             starts.
 
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            `appliedFilters.narrowed` is `true`: that question comes from a
+            project the chat has left since, and no source is searched.
+
+        :param record_ids: Record ids (UUIDs) to limit this turn to, with everything under
+            them. The same as listing them in `filters.records`; both lists
+            are merged.
+
         :param filters: Optional retrieval scope (`apps` / `kb`) for this turn. Each id must
             be a valid UUID. Omit to let the agent use its stored defaults;
             send `{ \"apps\": [], \"kb\": [] }` to force no knowledge sources for this turn.
@@ -5643,9 +7115,11 @@ class Agents(BaseSDK):
         :param attachments: Uploaded attachments to ground this turn. Each entry references a
             record id returned from the agent attachment upload endpoint.
 
-        :param chat_mode: Execution mode. Scoped agent conversations support only `quick`.
-            Required on the `/stream` route; optional on the non-streaming
-            route.
+        :param chat_mode: Execution mode. The server routes each turn: `quick`, `auto`,
+            `react` and `deep` run on the durable agent harness when it is on
+            for the organization; `planExecute` (old name `verification`) on
+            the agent loop. Required on the `/stream` route; optional on the
+            non-streaming route.
 
         :param model_key: AI model configuration id override for this turn. Omit to use the
             agent's default model. A key that names no configured model is not
@@ -5675,19 +7149,66 @@ class Agents(BaseSDK):
             own `default` below when omitted — a missing flag is not uniformly
             `true`. Omitting the whole object applies every default.
 
-        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer.
+        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames.
         :param keyword_search_budget: How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full.
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param tool_approval: The person's answer to a tool approval card. The web app sends it with the query
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this run. Send it here to enable
+        :param run_id: Client-generated identifier for this turn. Send it here to enable
             `POST /agents/{agentKey}/conversations/{conversationId}/cancel
             {runId}` while the stream is still generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param reasoning_effort: Reasoning effort for this turn, for models that support it. Stored on
             the conversation's model info and forwarded to the AI backend.
@@ -5711,13 +7232,17 @@ class Agents(BaseSDK):
             agent_key=agent_key,
             conversation_id=conversation_id,
             body=models_.AgentAddMessageRequest(
+                no_sources=no_sources,
                 query=query,
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                record_ids=utils.unmarshal(record_ids, Optional[List[str]]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 applied_filters=utils.get_pydantic_model(
-                    applied_filters, Optional[models_.AppliedFilters]
+                    applied_filters, Optional[models_.AppliedFiltersInput]
                 ),
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
                 chat_mode=chat_mode,
                 model_key=model_key,
@@ -5732,6 +7257,11 @@ class Agents(BaseSDK):
                 ),
                 include_retrieval_context=include_retrieval_context,
                 keyword_search_budget=keyword_search_budget,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                code_vector_scope=code_vector_scope,
                 tool_approval=utils.get_pydantic_model(
                     tool_approval, Optional[models_.ToolApprovalAnswer]
                 ),
@@ -5797,15 +7327,21 @@ class Agents(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["404", "424"], "application/json"):
+        if utils.match_response(
+            http_res, ["404", "409", "413", "422", "424"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["413", "422", "429"], "*"):
-            http_res_text = await utils.stream_to_text_async(http_res)
-            raise errors.PipeshubDefaultError(
-                "API error occurred", http_res, http_res_text
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.AddAgentConversationMessageTooManyRequestsUnion, http_res
             )
-        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+            raise errors.AddAgentConversationMessageTooManyRequests(
+                response_data, http_res
+            )
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -5910,7 +7446,7 @@ class Agents(BaseSDK):
                 models_.AgentConversationArchiveResponse, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -6019,7 +7555,7 @@ class Agents(BaseSDK):
                 models_.AgentConversationArchiveResponse, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -6128,7 +7664,7 @@ class Agents(BaseSDK):
                 models_.AgentConversationUnarchiveResponse, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -6237,7 +7773,7 @@ class Agents(BaseSDK):
                 models_.AgentConversationUnarchiveResponse, http_res
             )
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
@@ -6529,17 +8065,14 @@ class Agents(BaseSDK):
     ) -> models_.AgentConversationDeleteResponse:
         r"""Delete an agent conversation
 
-        Soft-deletes an agent conversation owned by the authenticated user.
+        Deletes an agent conversation owned by the authenticated user and
+        schedules the erasure of everything stored for it, as
+        `DELETE /conversations/{conversationId}` does.
 
         The controller scopes the lookup by `_id`, `orgId`, `userId`, and
-        `agentKey`. If no matching writable conversation is found, the route is
-        intentionally a no-op and still returns HTTP 200 with `conversation: null`.
-
-        This makes the operation idempotent:
-
-        - deleting a nonexistent conversation returns success with `null`
-        - deleting through a different `agentKey` returns success with `null`
-        - deleting an already deleted conversation returns success with `null`
+        `agentKey`. If no matching writable conversation is found, the route answers
+        `404` (`CONVERSATION_NOT_FOUND`): a conversation that does not exist, belongs
+        to a different `agentKey`, or was already deleted.
 
         **Artifacts:** before the conversation is marked deleted, every artifact
         the caller created in it is deleted for good (every version and stored
@@ -6620,10 +8153,12 @@ class Agents(BaseSDK):
             return unmarshal_json_response(
                 models_.AgentConversationDeleteResponse, http_res
             )
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "502"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -6651,17 +8186,14 @@ class Agents(BaseSDK):
     ) -> models_.AgentConversationDeleteResponse:
         r"""Delete an agent conversation
 
-        Soft-deletes an agent conversation owned by the authenticated user.
+        Deletes an agent conversation owned by the authenticated user and
+        schedules the erasure of everything stored for it, as
+        `DELETE /conversations/{conversationId}` does.
 
         The controller scopes the lookup by `_id`, `orgId`, `userId`, and
-        `agentKey`. If no matching writable conversation is found, the route is
-        intentionally a no-op and still returns HTTP 200 with `conversation: null`.
-
-        This makes the operation idempotent:
-
-        - deleting a nonexistent conversation returns success with `null`
-        - deleting through a different `agentKey` returns success with `null`
-        - deleting an already deleted conversation returns success with `null`
+        `agentKey`. If no matching writable conversation is found, the route answers
+        `404` (`CONVERSATION_NOT_FOUND`): a conversation that does not exist, belongs
+        to a different `agentKey`, or was already deleted.
 
         **Artifacts:** before the conversation is marked deleted, every artifact
         the caller created in it is deleted for good (every version and stored
@@ -6742,10 +8274,12 @@ class Agents(BaseSDK):
             return unmarshal_json_response(
                 models_.AgentConversationDeleteResponse, http_res
             )
-        if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "502"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -6780,7 +8314,7 @@ class Agents(BaseSDK):
     ) -> models_.AgentConversationDetailResponse:
         r"""Get agent conversation by ID
 
-        Returns the conversation with paginated/sorted messages and filter metadata.
+        Returns the conversation with one page of its messages and filter metadata.
 
         **Message Pagination:**
 
@@ -6791,6 +8325,9 @@ class Agents(BaseSDK):
         - `page`: Page number (default: 1)
         - `limit`: Messages per page (default: 20, max: 100)
 
+        The messages are not filtered: `startDate`, `endDate` and
+        `messageType` are accepted and have no effect.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -6798,21 +8335,30 @@ class Agents(BaseSDK):
         :param conversation_id:
         :param page: Page number for message pagination (1 = most recent batch)
         :param limit: Number of messages per page
-        :param sort_by: Field to sort messages by
-        :param sort_order: Sort direction. `asc` sorts ascending; any other value, including
-            an unrecognised one, is read as `desc` and is not refused.
+        :param sort_by: How the page's messages are ordered. `createdAt`, the default,
+            keeps the order the messages are stored in, which is the order of
+            the conversation. Their timestamps are not compared: in a private
+            copy of a shared chat, the stand-in for another person's turn
+            carries the time of the copy. `messageType` and `content` sort
+            the page by that field.
 
-        :param start_date: Filter messages created on or after this date, as an ISO 8601 date
+        :param sort_order: Accepted, and returned in the response's `filters`, where any value
+            other than `asc`, including an unrecognised one, is read as `desc`
+            and is not refused. It does not change the order of the page:
+            `createdAt` keeps the stored order whichever direction is asked
+            for, and `messageType` and `content` sort ascending.
+
+        :param start_date: Has no effect: every message of the page is returned. An ISO 8601 date
             or date-time. The validator accepts any string JavaScript `Date` can
             parse (so also forms like `May 1 2020` or `2999/01/01`); one it
             cannot parse returns HTTP 400. An empty value is read as not sent.
 
-        :param end_date: Filter messages created on or before this date, as an ISO 8601 date
+        :param end_date: Has no effect: every message of the page is returned. An ISO 8601 date
             or date-time. The validator accepts any string JavaScript `Date` can
             parse (so also forms like `May 1 2020` or `2999/01/01`); one it
             cannot parse returns HTTP 400. An empty value is read as not sent.
 
-        :param message_type: Filter messages by type. An empty value is read as not sent.
+        :param message_type: Has no effect: every message of the page is returned. An empty value is read as not sent.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -6928,7 +8474,7 @@ class Agents(BaseSDK):
     ) -> models_.AgentConversationDetailResponse:
         r"""Get agent conversation by ID
 
-        Returns the conversation with paginated/sorted messages and filter metadata.
+        Returns the conversation with one page of its messages and filter metadata.
 
         **Message Pagination:**
 
@@ -6939,6 +8485,9 @@ class Agents(BaseSDK):
         - `page`: Page number (default: 1)
         - `limit`: Messages per page (default: 20, max: 100)
 
+        The messages are not filtered: `startDate`, `endDate` and
+        `messageType` are accepted and have no effect.
+
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
@@ -6946,21 +8495,30 @@ class Agents(BaseSDK):
         :param conversation_id:
         :param page: Page number for message pagination (1 = most recent batch)
         :param limit: Number of messages per page
-        :param sort_by: Field to sort messages by
-        :param sort_order: Sort direction. `asc` sorts ascending; any other value, including
-            an unrecognised one, is read as `desc` and is not refused.
+        :param sort_by: How the page's messages are ordered. `createdAt`, the default,
+            keeps the order the messages are stored in, which is the order of
+            the conversation. Their timestamps are not compared: in a private
+            copy of a shared chat, the stand-in for another person's turn
+            carries the time of the copy. `messageType` and `content` sort
+            the page by that field.
 
-        :param start_date: Filter messages created on or after this date, as an ISO 8601 date
+        :param sort_order: Accepted, and returned in the response's `filters`, where any value
+            other than `asc`, including an unrecognised one, is read as `desc`
+            and is not refused. It does not change the order of the page:
+            `createdAt` keeps the stored order whichever direction is asked
+            for, and `messageType` and `content` sort ascending.
+
+        :param start_date: Has no effect: every message of the page is returned. An ISO 8601 date
             or date-time. The validator accepts any string JavaScript `Date` can
             parse (so also forms like `May 1 2020` or `2999/01/01`); one it
             cannot parse returns HTTP 400. An empty value is read as not sent.
 
-        :param end_date: Filter messages created on or before this date, as an ISO 8601 date
+        :param end_date: Has no effect: every message of the page is returned. An ISO 8601 date
             or date-time. The validator accepts any string JavaScript `Date` can
             parse (so also forms like `May 1 2020` or `2999/01/01`); one it
             cannot parse returns HTTP 400. An empty value is read as not sent.
 
-        :param message_type: Filter messages by type. An empty value is read as not sent.
+        :param message_type: Has no effect: every message of the page is returned. An empty value is read as not sent.
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
         :param timeout_ms: Override the default request timeout configuration for this method in milliseconds
@@ -7396,15 +8954,18 @@ class Agents(BaseSDK):
         *,
         agent_key: str,
         query: str,
+        no_sources: Optional[bool] = None,
         record_ids: Optional[Iterable[str]] = None,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         applied_filters: Optional[
-            Union[models_.AppliedFilters, models_.AppliedFiltersTypedDict]
+            Union[models_.AppliedFiltersInput, models_.AppliedFiltersInputTypedDict]
         ] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
         project_id: Optional[str] = None,
@@ -7426,6 +8987,13 @@ class Agents(BaseSDK):
         keyword_search_budget: Optional[
             models_.AgentCreateConversationRequestKeywordSearchBudget
         ] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
+        code_vector_scope: Optional[
+            models_.AgentCreateConversationRequestCodeVectorScope
+        ] = None,
         tool_approval: Optional[
             Union[models_.ToolApprovalAnswer, models_.ToolApprovalAnswerTypedDict]
         ] = None,
@@ -7445,6 +9013,10 @@ class Agents(BaseSDK):
 
         **How a turn runs**
 
+        0. The caller's access to the agent is checked. A refusal (404, or
+        503 when the agent check cannot be
+        answered) saves no conversation or message and sends no
+        `X-Conversation-Id`.
         1. The user's message is saved (in its own short transaction on a
         replica set).
         2. The AI backend runs the same agent-loop pipeline as the `/stream`
@@ -7457,9 +9029,20 @@ class Agents(BaseSDK):
         Every failure after step 1 is persisted: the conversation ends with
         status `Failed`, a `failReason`, and an `error` message, and the
         response carries `X-Conversation-Id` so the caller can fetch it.
-        A 4xx from the AI backend (for example no model configured) keeps
-        its status and user-facing message; other failures return 500 with
-        a generic message.
+        A run that ends on an error answer (the model provider failed
+        partway, or the run's spending limit stopped it) is saved exactly as
+        the streaming route saves it, and is answered with that error's
+        status, not a success: 400, 403 (no access
+        to the selected model), 409 (a tool action needs an admin to
+        reconcile it), 413, 422, 424, 429, 502 or 504. A 4xx carries the
+        answer's words; a 5xx carries a generic message unless the words
+        are on PipesHub's reader-safety allowlist (messages written for the
+        reader), and the answer's words stay in the saved conversation.
+        Any other 4xx from the AI backend (for example no model
+        configured) keeps its status and user-facing message; any other 5xx
+        is a 502 (501, 503 and 504 kept) with a generic message. A successful
+        AI-service response with no answer, or an answer that could not be
+        saved, is a 500.
 
         The response arrives only when the whole answer is ready, which can
         take minutes for agent runs. Allow a generous client and proxy
@@ -7472,12 +9055,33 @@ class Agents(BaseSDK):
         :param query: User prompt for the first turn. Saved as the initial `user_query`
             message and sent to the agent backend.
 
-        :param record_ids: Optional record ids to include as context for this turn. Each id
-            must be a 24-character MongoDB ObjectId.
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            `appliedFilters.narrowed` is `true`: that question comes from a
+            project the chat has left since, and no source is searched.
+
+        :param record_ids: Record ids (UUIDs) to limit this turn to, with everything under
+            them. The same as listing them in `filters.records`; both lists
+            are merged.
 
         :param filters: Optional retrieval scope (`apps` / `kb`) for this turn. Each id must
             be a valid UUID. Omit for agent defaults; send `{ \"apps\": [], \"kb\": [] }`
             to force no knowledge sources for this turn.
+            Omitted, or `null`, the turn searches the agent's own knowledge and nothing
+            else; a list left out of `filters` is all of the agent's sources of that kind,
+            unless `filters` selects record groups, folders or records: then a left-out
+            `apps` or `kb` is none of that kind, and the lists sent are kept.
+            Other ids the agent was not given are dropped, with one exception: in `kb`, a
+            hidden collection of the same organization (a project's file collection) is kept
+            when the caller holds a role on it. This holds for an agent that is not a service
+            agent and for a service agent bound to its own service account; an unbound service
+            agent drops it too. The search still runs with the permissions of the identity the
+            agent runs as, so it never returns what that identity cannot read. What the saved
+            user message carries as `appliedFilters` is described there.
 
         :param applied_filters: UI filter state persisted on the saved user message. Not used for
             retrieval and not forwarded to the upstream agent backend.
@@ -7485,20 +9089,18 @@ class Agents(BaseSDK):
         :param attachments: Uploaded attachments to ground this turn. Each entry references a
             record id returned from the agent attachment upload endpoint.
 
-        :param project_id: Link the new agent conversation to a project the caller has at
-            least viewer access to. Same fallback/merge semantics as
-            `POST /conversations/create`. Ignored on follow-up turns — the
-            session row is the source of truth once the conversation exists.
-            An OAuth token or PAT also needs `project:read`. An archived
-            project answers `409`; a project the caller cannot see, `404`,
-            before any stream opens.
+        :param project_id: Refused with `403` before any conversation is saved or stream
+            opens: an agent's chat never starts in a project (start a new
+            assistant chat in the project instead). Ignored on follow-up
+            turns.
 
-        :param project_visibility: Only meaningful together with `projectId`. Overrides the
-            project's default sharing behavior for this one conversation.
+        :param project_visibility: Ignored: an agent conversation is never in a project.
 
-        :param chat_mode: Execution mode. Scoped agent conversations support only `quick`.
-            Required on the `/stream` route; optional on the non-streaming
-            route.
+        :param chat_mode: Execution mode. The server routes each turn: `quick`, `auto`,
+            `react` and `deep` run on the durable agent harness when it is on
+            for the organization; `planExecute` (old name `verification`) on
+            the agent loop. Required on the `/stream` route; optional on the
+            non-streaming route.
 
         :param model_key: AI model configuration id for this turn. Omit to use the agent's
             default model. A key that names no configured model is not refused:
@@ -7529,19 +9131,66 @@ class Agents(BaseSDK):
             own `default` below when omitted — a missing flag is not uniformly
             `true`. Omitting the whole object applies every default.
 
-        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer.
+        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames.
         :param keyword_search_budget: How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full.
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param tool_approval: The person's answer to a tool approval card. The web app sends it with the query
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this run. Send it here to enable
+        :param run_id: Client-generated identifier for this turn. Send it here to enable
             `POST /agents/{agentKey}/conversations/{conversationId}/cancel
             {runId}` while the stream is still generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param reasoning_effort: Reasoning effort for this turn, for models that support it. Stored on
             the conversation's model info and forwarded to the AI backend.
@@ -7564,14 +9213,17 @@ class Agents(BaseSDK):
         request = models_.CreateAgentConversationRequest(
             agent_key=agent_key,
             body=models_.AgentCreateConversationRequest(
+                no_sources=no_sources,
                 query=query,
                 record_ids=utils.unmarshal(record_ids, Optional[List[str]]),
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 applied_filters=utils.get_pydantic_model(
-                    applied_filters, Optional[models_.AppliedFilters]
+                    applied_filters, Optional[models_.AppliedFiltersInput]
                 ),
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
                 project_id=project_id,
                 project_visibility=project_visibility,
@@ -7588,6 +9240,11 @@ class Agents(BaseSDK):
                 ),
                 include_retrieval_context=include_retrieval_context,
                 keyword_search_budget=keyword_search_budget,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                code_vector_scope=code_vector_scope,
                 tool_approval=utils.get_pydantic_model(
                     tool_approval, Optional[models_.ToolApprovalAnswer]
                 ),
@@ -7659,15 +9316,19 @@ class Agents(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["404", "424"], "application/json"):
+        if utils.match_response(
+            http_res, ["404", "413", "422", "424"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["413", "422", "429"], "*"):
-            http_res_text = utils.stream_to_text(http_res)
-            raise errors.PipeshubDefaultError(
-                "API error occurred", http_res, http_res_text
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.CreateAgentConversationTooManyRequestsUnion, http_res
             )
-        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+            raise errors.CreateAgentConversationTooManyRequests(response_data, http_res)
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -7688,15 +9349,18 @@ class Agents(BaseSDK):
         *,
         agent_key: str,
         query: str,
+        no_sources: Optional[bool] = None,
         record_ids: Optional[Iterable[str]] = None,
-        filters: Optional[Union[models_.Filters, models_.FiltersTypedDict]] = None,
+        filters: OptionalNullable[
+            Union[models_.Filters, models_.FiltersTypedDict]
+        ] = UNSET,
         applied_filters: Optional[
-            Union[models_.AppliedFilters, models_.AppliedFiltersTypedDict]
+            Union[models_.AppliedFiltersInput, models_.AppliedFiltersInputTypedDict]
         ] = None,
         attachments: Optional[
             Union[
-                Iterable[models_.ChatAttachmentRef],
-                Iterable[models_.ChatAttachmentRefTypedDict],
+                Iterable[models_.ChatAttachmentRefInput],
+                Iterable[models_.ChatAttachmentRefInputTypedDict],
             ]
         ] = None,
         project_id: Optional[str] = None,
@@ -7718,6 +9382,13 @@ class Agents(BaseSDK):
         keyword_search_budget: Optional[
             models_.AgentCreateConversationRequestKeywordSearchBudget
         ] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        modified_after: Optional[str] = None,
+        modified_before: Optional[str] = None,
+        code_vector_scope: Optional[
+            models_.AgentCreateConversationRequestCodeVectorScope
+        ] = None,
         tool_approval: Optional[
             Union[models_.ToolApprovalAnswer, models_.ToolApprovalAnswerTypedDict]
         ] = None,
@@ -7737,6 +9408,10 @@ class Agents(BaseSDK):
 
         **How a turn runs**
 
+        0. The caller's access to the agent is checked. A refusal (404, or
+        503 when the agent check cannot be
+        answered) saves no conversation or message and sends no
+        `X-Conversation-Id`.
         1. The user's message is saved (in its own short transaction on a
         replica set).
         2. The AI backend runs the same agent-loop pipeline as the `/stream`
@@ -7749,9 +9424,20 @@ class Agents(BaseSDK):
         Every failure after step 1 is persisted: the conversation ends with
         status `Failed`, a `failReason`, and an `error` message, and the
         response carries `X-Conversation-Id` so the caller can fetch it.
-        A 4xx from the AI backend (for example no model configured) keeps
-        its status and user-facing message; other failures return 500 with
-        a generic message.
+        A run that ends on an error answer (the model provider failed
+        partway, or the run's spending limit stopped it) is saved exactly as
+        the streaming route saves it, and is answered with that error's
+        status, not a success: 400, 403 (no access
+        to the selected model), 409 (a tool action needs an admin to
+        reconcile it), 413, 422, 424, 429, 502 or 504. A 4xx carries the
+        answer's words; a 5xx carries a generic message unless the words
+        are on PipesHub's reader-safety allowlist (messages written for the
+        reader), and the answer's words stay in the saved conversation.
+        Any other 4xx from the AI backend (for example no model
+        configured) keeps its status and user-facing message; any other 5xx
+        is a 502 (501, 503 and 504 kept) with a generic message. A successful
+        AI-service response with no answer, or an answer that could not be
+        saved, is a 500.
 
         The response arrives only when the whole answer is ready, which can
         take minutes for agent runs. Allow a generous client and proxy
@@ -7764,12 +9450,33 @@ class Agents(BaseSDK):
         :param query: User prompt for the first turn. Saved as the initial `user_query`
             message and sent to the agent backend.
 
-        :param record_ids: Optional record ids to include as context for this turn. Each id
-            must be a 24-character MongoDB ObjectId.
+        :param no_sources: Inside a project: the caller turned every one of the project's
+            sources off. Empty `filters` then search only the project's own
+            uploaded files instead of its whole scope. Left out, empty
+            `filters` in a project mean the whole project. When the project
+            can't be loaded for the turn, as after the caller lost access to
+            it, no source is searched. Ignored outside a project, unless
+            `appliedFilters.narrowed` is `true`: that question comes from a
+            project the chat has left since, and no source is searched.
+
+        :param record_ids: Record ids (UUIDs) to limit this turn to, with everything under
+            them. The same as listing them in `filters.records`; both lists
+            are merged.
 
         :param filters: Optional retrieval scope (`apps` / `kb`) for this turn. Each id must
             be a valid UUID. Omit for agent defaults; send `{ \"apps\": [], \"kb\": [] }`
             to force no knowledge sources for this turn.
+            Omitted, or `null`, the turn searches the agent's own knowledge and nothing
+            else; a list left out of `filters` is all of the agent's sources of that kind,
+            unless `filters` selects record groups, folders or records: then a left-out
+            `apps` or `kb` is none of that kind, and the lists sent are kept.
+            Other ids the agent was not given are dropped, with one exception: in `kb`, a
+            hidden collection of the same organization (a project's file collection) is kept
+            when the caller holds a role on it. This holds for an agent that is not a service
+            agent and for a service agent bound to its own service account; an unbound service
+            agent drops it too. The search still runs with the permissions of the identity the
+            agent runs as, so it never returns what that identity cannot read. What the saved
+            user message carries as `appliedFilters` is described there.
 
         :param applied_filters: UI filter state persisted on the saved user message. Not used for
             retrieval and not forwarded to the upstream agent backend.
@@ -7777,20 +9484,18 @@ class Agents(BaseSDK):
         :param attachments: Uploaded attachments to ground this turn. Each entry references a
             record id returned from the agent attachment upload endpoint.
 
-        :param project_id: Link the new agent conversation to a project the caller has at
-            least viewer access to. Same fallback/merge semantics as
-            `POST /conversations/create`. Ignored on follow-up turns — the
-            session row is the source of truth once the conversation exists.
-            An OAuth token or PAT also needs `project:read`. An archived
-            project answers `409`; a project the caller cannot see, `404`,
-            before any stream opens.
+        :param project_id: Refused with `403` before any conversation is saved or stream
+            opens: an agent's chat never starts in a project (start a new
+            assistant chat in the project instead). Ignored on follow-up
+            turns.
 
-        :param project_visibility: Only meaningful together with `projectId`. Overrides the
-            project's default sharing behavior for this one conversation.
+        :param project_visibility: Ignored: an agent conversation is never in a project.
 
-        :param chat_mode: Execution mode. Scoped agent conversations support only `quick`.
-            Required on the `/stream` route; optional on the non-streaming
-            route.
+        :param chat_mode: Execution mode. The server routes each turn: `quick`, `auto`,
+            `react` and `deep` run on the durable agent harness when it is on
+            for the organization; `planExecute` (old name `verification`) on
+            the agent loop. Required on the `/stream` route; optional on the
+            non-streaming route.
 
         :param model_key: AI model configuration id for this turn. Omit to use the agent's
             default model. A key that names no configured model is not refused:
@@ -7821,19 +9526,66 @@ class Agents(BaseSDK):
             own `default` below when omitted — a missing flag is not uniformly
             `true`. Omitting the whole object applies every default.
 
-        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer.
+        :param include_retrieval_context: Opt in to measurement frames on this stream: CUSTOM `retrieval_context` events naming the records and blocks that reached the model, and one CUSTOM `run_usage` event carrying the run's token totals and loop outcome. Identifiers only, never block text. Does not change the answer. Honoured only for an org admin or a service account, as their stored user record says; for anyone else, or when the role cannot be read in time, the flag is dropped and the turn is answered without the frames.
         :param keyword_search_budget: How long each search waits for the keyword (grep) match after its semantic results are in. `short` waits at most 5 seconds and keeps the keyword matches found by then, for callers that would rather answer sooner, such as agents calling chat over MCP. `full`, or leaving it out, waits for all of it. Deployments running `HIGH_ACCURACY_MODE` always wait in full.
+        :param created_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param created_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_after: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param modified_before: A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+            something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+            bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+            or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+            than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+            clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+            future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+            created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+        :param code_vector_scope: Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. In chat, `summary` runs the turn on the legacy chat loop, so it does not take the durable chat path; `units` and leaving it out route the turn as before. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh.
         :param tool_approval: The person's answer to a tool approval card. The web app sends it with the query
             `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
             stopped on the card: the saved call runs (when allowed) and its result answers the call
             the model made, in the same reply. The call is the one saved server-side when the card was
-            shown (answerable for 15 minutes, settled once, bound to the asking user and
+            shown (answerable for 60 minutes, settled once, bound to the asking user and
             conversation); only its id and the answer travel here. A reply that answered a card
             can't be regenerated.
 
-        :param run_id: Client-generated identifier for this run. Send it here to enable
+        :param run_id: Client-generated identifier for this turn. Send it here to enable
             `POST /agents/{agentKey}/conversations/{conversationId}/cancel
             {runId}` while the stream is still generating.
+            It names the turn, not the run: when the durable harness serves
+            the turn the server names the run itself (the `runId` in the
+            stream's `conversation_created` and `RUN_STARTED` frames), and
+            either id stops it. The same request sent again with the same
+            `runId` is the same turn, not a second one: for an hour it is
+            refused with `409`, unless the durable harness
+            serves the turn. A request that was itself refused leaves its
+            `runId` free. It is scoped to the
+            caller: another user or org sending the same value gets a turn of
+            its own and can stop nothing of yours.
 
         :param reasoning_effort: Reasoning effort for this turn, for models that support it. Stored on
             the conversation's model info and forwarded to the AI backend.
@@ -7856,14 +9608,17 @@ class Agents(BaseSDK):
         request = models_.CreateAgentConversationRequest(
             agent_key=agent_key,
             body=models_.AgentCreateConversationRequest(
+                no_sources=no_sources,
                 query=query,
                 record_ids=utils.unmarshal(record_ids, Optional[List[str]]),
-                filters=utils.get_pydantic_model(filters, Optional[models_.Filters]),
+                filters=utils.get_pydantic_model(
+                    filters, OptionalNullable[models_.Filters]
+                ),
                 applied_filters=utils.get_pydantic_model(
-                    applied_filters, Optional[models_.AppliedFilters]
+                    applied_filters, Optional[models_.AppliedFiltersInput]
                 ),
                 attachments=utils.get_pydantic_model(
-                    attachments, Optional[List[models_.ChatAttachmentRef]]
+                    attachments, Optional[List[models_.ChatAttachmentRefInput]]
                 ),
                 project_id=project_id,
                 project_visibility=project_visibility,
@@ -7880,6 +9635,11 @@ class Agents(BaseSDK):
                 ),
                 include_retrieval_context=include_retrieval_context,
                 keyword_search_budget=keyword_search_budget,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                code_vector_scope=code_vector_scope,
                 tool_approval=utils.get_pydantic_model(
                     tool_approval, Optional[models_.ToolApprovalAnswer]
                 ),
@@ -7951,15 +9711,19 @@ class Agents(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["404", "424"], "application/json"):
+        if utils.match_response(
+            http_res, ["404", "413", "422", "424"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, ["413", "422", "429"], "*"):
-            http_res_text = await utils.stream_to_text_async(http_res)
-            raise errors.PipeshubDefaultError(
-                "API error occurred", http_res, http_res_text
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.CreateAgentConversationTooManyRequestsUnion, http_res
             )
-        if utils.match_response(http_res, ["500", "503", "504"], "application/json"):
+            raise errors.CreateAgentConversationTooManyRequests(response_data, http_res)
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):

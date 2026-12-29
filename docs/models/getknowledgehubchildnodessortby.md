@@ -1,6 +1,7 @@
 # GetKnowledgeHubChildNodesSortBy
 
 Field to sort results by. Omitted → default `updatedAt`.
+`type` and `origin` list by name where the graph store keeps no such order.
 Any other value is answered `400` ("Invalid sort_by: ...").
 
 
@@ -19,3 +20,4 @@ value: GetKnowledgeHubChildNodesSortBy = "name"
 - `"updatedAt"`
 - `"size"`
 - `"type"`
+- `"origin"`

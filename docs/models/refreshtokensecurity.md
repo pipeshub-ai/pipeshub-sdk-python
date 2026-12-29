@@ -5,4 +5,5 @@
 
 | Field              | Type               | Required           | Description        |
 | ------------------ | ------------------ | ------------------ | ------------------ |
-| `scoped_token`     | *str*              | :heavy_check_mark: | N/A                |
+| `scoped_token`     | *Optional[str]*    | :heavy_minus_sign: | N/A                |
+| `session_cookie`   | *Optional[str]*    | :heavy_minus_sign: | N/A                |

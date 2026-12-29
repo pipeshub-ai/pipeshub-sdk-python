@@ -45,7 +45,11 @@ GetAvailableModelsByTypeDefaultReasoningEffort = Union[
     ],
     UnrecognizedStr,
 ]
-r"""The model's own reasoning effort. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`; a level the user picks always wins. Read from `configuration.defaultReasoningEffort`, falling back to a top-level `defaultReasoningEffort`. Present on every model expanded from the entry, and left out when no default is stored. `none` is a legacy value that runs as `low`."""
+r"""The model's own reasoning effort. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`; a level the user picks always wins. Read from `configuration.defaultReasoningEffort`, falling back to a top-level `defaultReasoningEffort`. Present on every model expanded from the entry, and left out when no default is stored. `none` is a legacy value that runs as `low` (on a `locality: local` model it runs as off)."""
+
+
+Locality = Literal["local",]
+r"""Present when the admin declared the model local: it runs on a model server on this deployment's private network. On such a model the model thinks only when a reasoning effort was chosen (by the user, the agent or the model's own default), or by the Private AI mode's own default when none was: `gpu_large` defaults to `high`, `cpu` and `gpu_small` to off."""
 
 
 class GetAvailableModelsByTypeModelTypedDict(TypedDict):
@@ -68,7 +72,9 @@ class GetAvailableModelsByTypeModelTypedDict(TypedDict):
     default_reasoning_effort: NotRequired[
         GetAvailableModelsByTypeDefaultReasoningEffort
     ]
-    r"""The model's own reasoning effort. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`; a level the user picks always wins. Read from `configuration.defaultReasoningEffort`, falling back to a top-level `defaultReasoningEffort`. Present on every model expanded from the entry, and left out when no default is stored. `none` is a legacy value that runs as `low`."""
+    r"""The model's own reasoning effort. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`; a level the user picks always wins. Read from `configuration.defaultReasoningEffort`, falling back to a top-level `defaultReasoningEffort`. Present on every model expanded from the entry, and left out when no default is stored. `none` is a legacy value that runs as `low` (on a `locality: local` model it runs as off)."""
+    locality: NotRequired[Locality]
+    r"""Present when the admin declared the model local: it runs on a model server on this deployment's private network. On such a model the model thinks only when a reasoning effort was chosen (by the user, the agent or the model's own default), or by the Private AI mode's own default when none was: `gpu_large` defaults to `high`, `cpu` and `gpu_small` to off."""
 
 
 class GetAvailableModelsByTypeModel(BaseModel):
@@ -102,12 +108,15 @@ class GetAvailableModelsByTypeModel(BaseModel):
         Optional[GetAvailableModelsByTypeDefaultReasoningEffort],
         pydantic.Field(alias="defaultReasoningEffort"),
     ] = None
-    r"""The model's own reasoning effort. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`; a level the user picks always wins. Read from `configuration.defaultReasoningEffort`, falling back to a top-level `defaultReasoningEffort`. Present on every model expanded from the entry, and left out when no default is stored. `none` is a legacy value that runs as `low`."""
+    r"""The model's own reasoning effort. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`; a level the user picks always wins. Read from `configuration.defaultReasoningEffort`, falling back to a top-level `defaultReasoningEffort`. Present on every model expanded from the entry, and left out when no default is stored. `none` is a legacy value that runs as `low` (on a `locality: local` model it runs as off)."""
+
+    locality: Optional[Locality] = None
+    r"""Present when the admin declared the model local: it runs on a model server on this deployment's private network. On such a model the model thinks only when a reasoning effort was chosen (by the user, the agent or the model's own default), or by the Private AI mode's own default when none was: `gpu_large` defaults to `high`, `cpu` and `gpu_small` to off."""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
-            ["modelKey", "modelFriendlyName", "defaultReasoningEffort"]
+            ["modelKey", "modelFriendlyName", "defaultReasoningEffort", "locality"]
         )
         serialized = handler(self)
         m = {}

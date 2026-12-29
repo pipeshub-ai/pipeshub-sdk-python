@@ -6,6 +6,7 @@ from .chatattachmentref import ChatAttachmentRef, ChatAttachmentRefTypedDict
 from .citationreference import CitationReference, CitationReferenceTypedDict
 from .conversationmodelinfo import ConversationModelInfo, ConversationModelInfoTypedDict
 from .followupquestion import FollowUpQuestion, FollowUpQuestionTypedDict
+from .hiddenanswer import HiddenAnswer, HiddenAnswerTypedDict
 from .messagefeedback import MessageFeedback, MessageFeedbackTypedDict
 from .messagepart import MessagePart, MessagePartTypedDict
 from .messagereasoningturn import MessageReasoningTurn, MessageReasoningTurnTypedDict
@@ -15,6 +16,8 @@ from .populatedcitationreference import (
     PopulatedCitationReferenceTypedDict,
 )
 from .redactedsource import RedactedSource, RedactedSourceTypedDict
+from .runoutcome import RunOutcome, RunOutcomeTypedDict
+from .unavailabletool import UnavailableTool, UnavailableToolTypedDict
 from datetime import datetime
 from pipeshub_sdk.types import (
     BaseModel,
@@ -24,13 +27,15 @@ from pipeshub_sdk.types import (
     UNSET_SENTINEL,
     UnrecognizedStr,
 )
+from pipeshub_sdk.utils import validate_const
 import pydantic
 from pydantic import model_serializer
+from pydantic.functional_validators import AfterValidator
 from typing import Dict, List, Literal, Optional, Union
 from typing_extensions import Annotated, NotRequired, TypeAliasType, TypedDict
 
 
-MessageMessageType1 = Union[
+MessageMessageType = Union[
     Literal[
         "user_query",
         "bot_response",
@@ -48,6 +53,28 @@ r"""Type of message:
 - `feedback` - User feedback on a response
 - `system` - System notification or status
 - `tool_call` - Tool invocation turn; details are on `tools`
+
+"""
+
+
+MessageTruncatedBy = Union[
+    Literal[
+        "budget",
+        "turns",
+        "time",
+        "stall",
+        "provider",
+        "engine_error",
+        "secret_blocked",
+    ],
+    UnrecognizedStr,
+]
+r"""Set on an answer whose run was cut short (BUDGETEND) and answered from what it had gathered:
+the spending limit (`budget`), the turn limit (`turns`) or the working time (`time`) ran out,
+its steps repeated without progress (`stall`), a model provider stayed unavailable
+(`provider`), the coding engine ended on an error of its own (`engine_error`), or a model
+request was blocked because it looked like it carried a secret (`secret_blocked`). The web
+app and the Slack bot show a notice with the answer.
 
 """
 
@@ -77,6 +104,12 @@ MessageCitation = TypeAliasType(
     "MessageCitation",
     Union[RedactedSource, CitationReference, PopulatedCitationReference],
 )
+
+
+AnswerMatchType = Literal["Capability Card",]
+r"""Present only on an answer produced by an extension instead of the model. It is not a search answer, so clients should not show confidence or sources for it.
+
+"""
 
 
 class MessageMetadataTypedDict(TypedDict):
@@ -208,7 +241,7 @@ class MessageTypedDict(TypedDict):
 
     id: NotRequired[str]
     r"""Unique message identifier"""
-    message_type: NotRequired[MessageMessageType1]
+    message_type: NotRequired[MessageMessageType]
     r"""Type of message:
     - `user_query` - User's question or input
     - `bot_response` - AI-generated response
@@ -216,6 +249,59 @@ class MessageTypedDict(TypedDict):
     - `feedback` - User feedback on a response
     - `system` - System notification or status
     - `tool_call` - Tool invocation turn; details are on `tools`
+
+    """
+    sender_id: NotRequired[str]
+    r"""Who sent the turn, when it was not the conversation's owner: a
+    collaborator's question, and the answer their run wrote. Absent on
+    the owner's turns. The owner reads such an answer's citations and
+    artifacts as checked against their own access.
+
+    """
+    author_user_id: NotRequired[str]
+    r"""On a question: the caller's own user id, when they asked it. Absent on
+    another person's question.
+
+    """
+    requested_by: NotRequired[str]
+    r"""On an answer, error or tool turn: the caller's own user id, when they
+    asked for it. Absent on a turn another person asked for.
+
+    """
+    in_reply_to: NotRequired[str]
+    r"""The `_id` of the question this turn answers."""
+    label_ver: NotRequired[str]
+    r"""Opaque version of an answer's or error's stored text. It changes when
+    the text does; compare it for equality only.
+
+    """
+    foreign_turn: NotRequired[bool]
+    r"""Set on a conversation continued privately: this message stands for
+    another participant's turn, whose content was not copied.
+
+    """
+    copied: NotRequired[bool]
+    r"""Set on a message a fork copied from another conversation (either
+    fork route). Its saved steps (`parts`) are kept, but it names none
+    of the original's runs: their timeline, follow-ups and activity are
+    read only through the conversation they ran in.
+
+    """
+    run_id: NotRequired[str]
+    r"""The run that wrote this answer (UX5), so the activity panel finds
+    the run after a reload; on a question, the run that answers it, so
+    its asker can still stop it after a reload. Always a run of this
+    conversation; absent on copied messages and, in a shared chat, on
+    another person's messages.
+
+    """
+    truncated_by: NotRequired[MessageTruncatedBy]
+    r"""Set on an answer whose run was cut short (BUDGETEND) and answered from what it had gathered:
+    the spending limit (`budget`), the turn limit (`turns`) or the working time (`time`) ran out,
+    its steps repeated without progress (`stall`), a model provider stayed unavailable
+    (`provider`), the coding engine ended on an error of its own (`engine_error`), or a model
+    request was blocked because it looked like it carried a secret (`secret_blocked`). The web
+    app and the Slack bot show a notice with the answer.
 
     """
     content: NotRequired[str]
@@ -235,6 +321,29 @@ class MessageTypedDict(TypedDict):
     This field is now optional and nullable; it was previously always present and non-nullable. Treat a missing or `null` value as \"no confidence reported\" and guard before using it. Change effective in SDK v1.3.0 (v1.2.0 and earlier always populated it).
 
     """
+    error_code: NotRequired[str]
+    r"""Present only on an `error` message: the machine code of why the answer failed. When the AI service refused with a code (an upper-case code such as `AI_MODE_AGENTS_OFF` or `AI_MODE_PLACEMENT_REFUSED`), the same request gets the same refusal, so clients should not offer to try again; `content` says what to do instead.
+
+    A model call that failed has a lower-case code, among them:
+    - `model_timeout` / `model_timeout_cpu`: the model did not start answering in time.
+    - `answer_cut_off` / `answer_cut_off_cpu`: the model stopped mid-answer. `content` is the part it had written, not an error sentence; show it as cut off, never as a complete answer. The conversation's `failReason` holds a fixed sentence, never this text.
+    - `model_busy` / `model_busy_cpu`: every slot of the local model stayed busy past the call's time limit.
+    - `model_unreachable`: the connection to the model's server never opened.
+    The `_cpu` forms are the same failures in the Private CPU mode, which is meant for evaluation; their wording points at a GPU deployment. Trying again can help with any of these.
+
+    """
+    answer_match_type: NotRequired[AnswerMatchType]
+    r"""Present only on an answer produced by an extension instead of the model. It is not a search answer, so clients should not show confidence or sources for it.
+
+    """
+    source_removed: Literal[True]
+    r"""Present only on a `bot_response` that used a record since deleted (it cited or read it): the answer
+    was removed whole. Its `content`, text parts, reasoning, follow-up questions and references are
+    empty, and any citation left names only the deleted record. The question it answered is unchanged;
+    ask it again to answer from the sources there are now. Where the answer is also withheld from the
+    reader, it comes with `answerHidden` (reason `deleted`) and `content` is that notice.
+
+    """
     follow_up_questions: NotRequired[List[FollowUpQuestionTypedDict]]
     r"""Suggested follow-up questions"""
     feedback: NotRequired[List[MessageFeedbackTypedDict]]
@@ -243,9 +352,18 @@ class MessageTypedDict(TypedDict):
     model_info: NotRequired[ConversationModelInfoTypedDict]
     r"""AI model configuration recorded against a conversation or message."""
     applied_filters: NotRequired[AppliedFiltersTypedDict]
-    r"""Rich filter state selected by the user, used for display and persistence only.
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
     This mirrors the active selection shown in the UI and is distinct from the
     machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
 
     """
     reference_data: NotRequired[List[MessageReferenceDatumUnionTypedDict]]
@@ -264,8 +382,41 @@ class MessageTypedDict(TypedDict):
     r"""Persisted chain-of-thought for this turn."""
     parts: NotRequired[List[MessagePartTypedDict]]
     r"""Ordered agent-activity transcript for this turn."""
+    answer_hidden: NotRequired[HiddenAnswerTypedDict]
+    r"""Present on an assistant message whose answer is withheld from the reader,
+    and on the `tool_call` rows of that answer's turn.
+    An answer is shown only while its reader can read every record it used
+    (citations, attachments, reference data, applied filters). If any one is
+    out of reach, the whole answer is replaced: `content` carries a short
+    notice, and citations, attachments, reference data, follow-up questions,
+    reasoning, tools and parts are empty. The user's own question is kept.
+    Ask the question again to get an answer built from what the reader can
+    read now.
+
+    A token limited to some knowledge is held closer: an answer it did not
+    ask for with that same limit is judged by every record its run read,
+    cited or not, and one that names no source is withheld.
+
+    """
+    activity_withheld: NotRequired[bool]
+    r"""On another person's answer: true when its reasoning, tool steps or
+    tool results were left out of this view. Only its asker sees them.
+    Absent when there were none, and on the asker's own answers.
+
+    """
+    unavailable_tools: NotRequired[List[UnavailableToolTypedDict]]
+    r"""Tools the agent has that the requester could not use on this turn
+    (not set up, not signed in, or removed) and the answer needed: its
+    run called their stubs. Absent when there were none.
+
+    """
     created_at: NotRequired[datetime]
     updated_at: NotRequired[datetime]
+    run_outcome: NotRequired[RunOutcomeTypedDict]
+    r"""How the run that wrote this answer ended. Set on an answer from a durable run; absent on
+    older answers.
+
+    """
 
 
 class Message(BaseModel):
@@ -278,7 +429,7 @@ class Message(BaseModel):
     r"""Unique message identifier"""
 
     message_type: Annotated[
-        Optional[MessageMessageType1], pydantic.Field(alias="messageType")
+        Optional[MessageMessageType], pydantic.Field(alias="messageType")
     ] = None
     r"""Type of message:
     - `user_query` - User's question or input
@@ -287,6 +438,72 @@ class Message(BaseModel):
     - `feedback` - User feedback on a response
     - `system` - System notification or status
     - `tool_call` - Tool invocation turn; details are on `tools`
+
+    """
+
+    sender_id: Annotated[Optional[str], pydantic.Field(alias="senderId")] = None
+    r"""Who sent the turn, when it was not the conversation's owner: a
+    collaborator's question, and the answer their run wrote. Absent on
+    the owner's turns. The owner reads such an answer's citations and
+    artifacts as checked against their own access.
+
+    """
+
+    author_user_id: Annotated[Optional[str], pydantic.Field(alias="authorUserId")] = (
+        None
+    )
+    r"""On a question: the caller's own user id, when they asked it. Absent on
+    another person's question.
+
+    """
+
+    requested_by: Annotated[Optional[str], pydantic.Field(alias="requestedBy")] = None
+    r"""On an answer, error or tool turn: the caller's own user id, when they
+    asked for it. Absent on a turn another person asked for.
+
+    """
+
+    in_reply_to: Annotated[Optional[str], pydantic.Field(alias="inReplyTo")] = None
+    r"""The `_id` of the question this turn answers."""
+
+    label_ver: Annotated[Optional[str], pydantic.Field(alias="labelVer")] = None
+    r"""Opaque version of an answer's or error's stored text. It changes when
+    the text does; compare it for equality only.
+
+    """
+
+    foreign_turn: Annotated[Optional[bool], pydantic.Field(alias="foreignTurn")] = None
+    r"""Set on a conversation continued privately: this message stands for
+    another participant's turn, whose content was not copied.
+
+    """
+
+    copied: Optional[bool] = None
+    r"""Set on a message a fork copied from another conversation (either
+    fork route). Its saved steps (`parts`) are kept, but it names none
+    of the original's runs: their timeline, follow-ups and activity are
+    read only through the conversation they ran in.
+
+    """
+
+    run_id: Annotated[Optional[str], pydantic.Field(alias="runId")] = None
+    r"""The run that wrote this answer (UX5), so the activity panel finds
+    the run after a reload; on a question, the run that answers it, so
+    its asker can still stop it after a reload. Always a run of this
+    conversation; absent on copied messages and, in a shared chat, on
+    another person's messages.
+
+    """
+
+    truncated_by: Annotated[
+        Optional[MessageTruncatedBy], pydantic.Field(alias="truncatedBy")
+    ] = None
+    r"""Set on an answer whose run was cut short (BUDGETEND) and answered from what it had gathered:
+    the spending limit (`budget`), the turn limit (`turns`) or the working time (`time`) ran out,
+    its steps repeated without progress (`stall`), a model provider stayed unavailable
+    (`provider`), the coding engine ended on an error of its own (`engine_error`), or a model
+    request was blocked because it looked like it carried a secret (`secret_blocked`). The web
+    app and the Slack bot show a notice with the answer.
 
     """
 
@@ -313,6 +530,37 @@ class Message(BaseModel):
 
     """
 
+    error_code: Annotated[Optional[str], pydantic.Field(alias="errorCode")] = None
+    r"""Present only on an `error` message: the machine code of why the answer failed. When the AI service refused with a code (an upper-case code such as `AI_MODE_AGENTS_OFF` or `AI_MODE_PLACEMENT_REFUSED`), the same request gets the same refusal, so clients should not offer to try again; `content` says what to do instead.
+
+    A model call that failed has a lower-case code, among them:
+    - `model_timeout` / `model_timeout_cpu`: the model did not start answering in time.
+    - `answer_cut_off` / `answer_cut_off_cpu`: the model stopped mid-answer. `content` is the part it had written, not an error sentence; show it as cut off, never as a complete answer. The conversation's `failReason` holds a fixed sentence, never this text.
+    - `model_busy` / `model_busy_cpu`: every slot of the local model stayed busy past the call's time limit.
+    - `model_unreachable`: the connection to the model's server never opened.
+    The `_cpu` forms are the same failures in the Private CPU mode, which is meant for evaluation; their wording points at a GPU deployment. Trying again can help with any of these.
+
+    """
+
+    answer_match_type: Annotated[
+        Optional[AnswerMatchType], pydantic.Field(alias="answerMatchType")
+    ] = None
+    r"""Present only on an answer produced by an extension instead of the model. It is not a search answer, so clients should not show confidence or sources for it.
+
+    """
+
+    source_removed: Annotated[
+        Annotated[Optional[Literal[True]], AfterValidator(validate_const(True))],
+        pydantic.Field(alias="sourceRemoved"),
+    ] = True
+    r"""Present only on a `bot_response` that used a record since deleted (it cited or read it): the answer
+    was removed whole. Its `content`, text parts, reasoning, follow-up questions and references are
+    empty, and any citation left names only the deleted record. The question it answered is unchanged;
+    ask it again to answer from the sources there are now. Where the answer is also withheld from the
+    reader, it comes with `answerHidden` (reason `deleted`) and `content` is that notice.
+
+    """
+
     follow_up_questions: Annotated[
         Optional[List[FollowUpQuestion]], pydantic.Field(alias="followUpQuestions")
     ] = None
@@ -331,9 +579,18 @@ class Message(BaseModel):
     applied_filters: Annotated[
         Optional[AppliedFilters], pydantic.Field(alias="appliedFilters")
     ] = None
-    r"""Rich filter state selected by the user, used for display and persistence only.
+    r"""Rich filter state selected by the user, for display and persistence. Of a request only
+    `narrowed` reaches a search, beside `noSources`.
     This mirrors the active selection shown in the UI and is distinct from the
     machine-readable `filters` field used for retrieval scoping.
+    On a saved user message it is what the request sent as `appliedFilters`, with its `recordIds` among `records`. When the
+    request sent none, it holds the ids the turn was narrowed to in `filters`, without
+    names, and it is absent when the request sent no `filters` either (in an agent chat:
+    the agent's own knowledge). A list the request left out stays absent (in an agent
+    chat: the agent's own sources of that kind, unless the scope selects record groups,
+    folders or records: then a left-out `apps` or `kb` is none of that kind, and the
+    lists sent are kept); an empty list stays empty (none of that kind). Its nodes may hold only `id`; such a node is accepted back on a later
+    request.
 
     """
 
@@ -361,9 +618,54 @@ class Message(BaseModel):
     parts: Optional[List[MessagePart]] = None
     r"""Ordered agent-activity transcript for this turn."""
 
+    answer_hidden: Annotated[
+        Optional[HiddenAnswer], pydantic.Field(alias="answerHidden")
+    ] = None
+    r"""Present on an assistant message whose answer is withheld from the reader,
+    and on the `tool_call` rows of that answer's turn.
+    An answer is shown only while its reader can read every record it used
+    (citations, attachments, reference data, applied filters). If any one is
+    out of reach, the whole answer is replaced: `content` carries a short
+    notice, and citations, attachments, reference data, follow-up questions,
+    reasoning, tools and parts are empty. The user's own question is kept.
+    Ask the question again to get an answer built from what the reader can
+    read now.
+
+    A token limited to some knowledge is held closer: an answer it did not
+    ask for with that same limit is judged by every record its run read,
+    cited or not, and one that names no source is withheld.
+
+    """
+
+    activity_withheld: Annotated[
+        Optional[bool], pydantic.Field(alias="activityWithheld")
+    ] = None
+    r"""On another person's answer: true when its reasoning, tool steps or
+    tool results were left out of this view. Only its asker sees them.
+    Absent when there were none, and on the asker's own answers.
+
+    """
+
+    unavailable_tools: Annotated[
+        Optional[List[UnavailableTool]], pydantic.Field(alias="unavailableTools")
+    ] = None
+    r"""Tools the agent has that the requester could not use on this turn
+    (not set up, not signed in, or removed) and the answer needed: its
+    run called their stubs. Absent when there were none.
+
+    """
+
     created_at: Annotated[Optional[datetime], pydantic.Field(alias="createdAt")] = None
 
     updated_at: Annotated[Optional[datetime], pydantic.Field(alias="updatedAt")] = None
+
+    run_outcome: Annotated[Optional[RunOutcome], pydantic.Field(alias="runOutcome")] = (
+        None
+    )
+    r"""How the run that wrote this answer ended. Set on an answer from a durable run; absent on
+    older answers.
+
+    """
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
@@ -371,10 +673,22 @@ class Message(BaseModel):
             [
                 "_id",
                 "messageType",
+                "senderId",
+                "authorUserId",
+                "requestedBy",
+                "inReplyTo",
+                "labelVer",
+                "foreignTurn",
+                "copied",
+                "runId",
+                "truncatedBy",
                 "content",
                 "contentFormat",
                 "citations",
                 "confidence",
+                "errorCode",
+                "answerMatchType",
+                "sourceRemoved",
                 "followUpQuestions",
                 "feedback",
                 "metadata",
@@ -385,8 +699,12 @@ class Message(BaseModel):
                 "tools",
                 "reasoning",
                 "parts",
+                "answerHidden",
+                "activityWithheld",
+                "unavailableTools",
                 "createdAt",
                 "updatedAt",
+                "runOutcome",
             ]
         )
         nullable_fields = set(["confidence"])

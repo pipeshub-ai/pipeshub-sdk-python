@@ -24,7 +24,8 @@ QueryParamSource = Literal[
 ]
 r"""`owned` — owner list (`userId` filter only).
 `shared` — explicit share grant list (`isShared` + `sharedWith`). Includes agent
-conversations shared with the caller; those rows carry `agentKey`.
+conversations shared with the caller; those rows carry `agentKey`. Chats in a project
+are left out unless `search` or `projectId` is given (see the description above).
 Defaults to `owned` when omitted.
 
 """
@@ -61,7 +62,8 @@ class GetAllConversationsRequestTypedDict(TypedDict):
     source: NotRequired[QueryParamSource]
     r"""`owned` — owner list (`userId` filter only).
     `shared` — explicit share grant list (`isShared` + `sharedWith`). Includes agent
-    conversations shared with the caller; those rows carry `agentKey`.
+    conversations shared with the caller; those rows carry `agentKey`. Chats in a project
+    are left out unless `search` or `projectId` is given (see the description above).
     Defaults to `owned` when omitted.
 
     """
@@ -79,9 +81,17 @@ class GetAllConversationsRequestTypedDict(TypedDict):
     sort_order: NotRequired[GetAllConversationsQueryParamSortOrder]
     r"""Sort direction. Defaults to `desc` unless set to `asc`."""
     conversation_id: NotRequired[str]
-    r"""When set, restricts results to that conversation ID (if visible under the chosen `source`)."""
+    r"""When set, restricts results to that conversation ID (if visible under the chosen `source`).
+    With `search`, that conversation is listed when it matches.
+
+    """
     search: NotRequired[str]
-    r"""Case-insensitive match on title and message content (max 1000 characters)."""
+    r"""Case-insensitive match (max 1000 characters) on the title of every listed conversation, and
+    on message content only in the caller's own conversations: their own questions and answers,
+    never tool output. A conversation shared with the caller or visible through a project
+    matches by title alone.
+
+    """
     start_date: NotRequired[datetime]
     r"""Filter by `createdAt` ≥ this instant. Must be a full ISO 8601
     date-time with `Z` or a numeric offset; a bare date is refused.
@@ -114,7 +124,8 @@ class GetAllConversationsRequest(BaseModel):
     ] = "owned"
     r"""`owned` — owner list (`userId` filter only).
     `shared` — explicit share grant list (`isShared` + `sharedWith`). Includes agent
-    conversations shared with the caller; those rows carry `agentKey`.
+    conversations shared with the caller; those rows carry `agentKey`. Chats in a project
+    are left out unless `search` or `projectId` is given (see the description above).
     Defaults to `owned` when omitted.
 
     """
@@ -155,13 +166,21 @@ class GetAllConversationsRequest(BaseModel):
         pydantic.Field(alias="conversationId"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""When set, restricts results to that conversation ID (if visible under the chosen `source`)."""
+    r"""When set, restricts results to that conversation ID (if visible under the chosen `source`).
+    With `search`, that conversation is listed when it matches.
+
+    """
 
     search: Annotated[
         Optional[str],
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Case-insensitive match on title and message content (max 1000 characters)."""
+    r"""Case-insensitive match (max 1000 characters) on the title of every listed conversation, and
+    on message content only in the caller's own conversations: their own questions and answers,
+    never tool output. A conversation shared with the caller or visible through a project
+    matches by title alone.
+
+    """
 
     start_date: Annotated[
         Optional[datetime],
@@ -250,6 +269,7 @@ class GetAllConversationsPaginationTypedDict(TypedDict):
     page: NotRequired[int]
     limit: NotRequired[int]
     total_count: NotRequired[int]
+    r"""Matches, counted up to 1,000. `hasNextPage` is exact past that."""
     total_pages: NotRequired[int]
     has_next_page: NotRequired[bool]
     has_prev_page: NotRequired[bool]
@@ -261,6 +281,7 @@ class GetAllConversationsPagination(BaseModel):
     limit: Optional[int] = None
 
     total_count: Annotated[Optional[int], pydantic.Field(alias="totalCount")] = None
+    r"""Matches, counted up to 1,000. `hasNextPage` is exact past that."""
 
     total_pages: Annotated[Optional[int], pydantic.Field(alias="totalPages")] = None
 

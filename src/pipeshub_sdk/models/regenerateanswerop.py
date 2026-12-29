@@ -3,7 +3,12 @@
 from __future__ import annotations
 from .regeneraterequest import RegenerateRequest, RegenerateRequestTypedDict
 from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
-from pipeshub_sdk.utils import FieldMetadata, PathParamMetadata, RequestMetadata
+from pipeshub_sdk.utils import (
+    FieldMetadata,
+    HeaderMetadata,
+    PathParamMetadata,
+    RequestMetadata,
+)
 import pydantic
 from pydantic import model_serializer
 from typing import Optional
@@ -14,6 +19,13 @@ class RegenerateAnswerRequestTypedDict(TypedDict):
     conversation_id: str
     message_id: str
     r"""ID of the message to regenerate response for"""
+    idempotency_key: NotRequired[str]
+    r"""Names this turn so a client can send it again without a second run:
+    a turn the durable agent harness admitted under the same key streams
+    that run again. Without it, the body's `runId` names the turn.
+    1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
+
+    """
     body: NotRequired[RegenerateRequestTypedDict]
     r"""Request payload"""
 
@@ -32,6 +44,18 @@ class RegenerateAnswerRequest(BaseModel):
     ]
     r"""ID of the message to regenerate response for"""
 
+    idempotency_key: Annotated[
+        Optional[str],
+        pydantic.Field(alias="Idempotency-Key"),
+        FieldMetadata(header=HeaderMetadata(style="simple", explode=False)),
+    ] = None
+    r"""Names this turn so a client can send it again without a second run:
+    a turn the durable agent harness admitted under the same key streams
+    that run again. Without it, the body's `runId` names the turn.
+    1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
+
+    """
+
     body: Annotated[
         Optional[RegenerateRequest],
         FieldMetadata(request=RequestMetadata(media_type="application/json")),
@@ -40,7 +64,7 @@ class RegenerateAnswerRequest(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["body"])
+        optional_fields = set(["Idempotency-Key", "body"])
         serialized = handler(self)
         m = {}
 

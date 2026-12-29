@@ -17,7 +17,9 @@ class ConnectorControl(BaseSDK):
         *,
         connector_id: str,
         type_: models.ConnectorToggleRequestType,
+        enabled: Optional[bool] = None,
         full_sync: Optional[bool] = False,
+        for_config_save: Optional[bool] = False,
         device_id: Optional[str] = None,
         device_name: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
@@ -27,34 +29,43 @@ class ConnectorControl(BaseSDK):
     ) -> models.ToggleConnectorResponse:
         r"""Toggle connector sync or agent
 
-        Flip a connector's sync or agent use: each call turns it on when it is off and
-        off when it is on. Read <code>isActive</code> / <code>isAgentActive</code> first. Turning sync on
-        starts the first sync.<br><br>
-        <b>Toggle Types:</b><br>
-        <ul>
-        <li><code>sync</code> - data synchronization</li>
-        <li><code>agent</code> - use by AI agents</li>
-        </ul>
-        <b>Before Sync Can Be Turned On:</b><br>
-        <ul>
-        <li>The connector is configured (<code>isConfigured: true</code>)</li>
-        <li>OAuth connectors: sign-in has completed</li>
-        <li>The connection test against the source passes</li>
-        <li>For agent: the connector supports agents (<code>supportsAgent: true</code>)</li>
-        <li>Local FS: must be enabled from the owner device via the desktop app, which sends <code>deviceId</code> and <code>deviceName</code>. The first enable claims that device as owner.</li>
-        </ul>
-        <b>Permissions:</b><br>
-        <ul>
-        <li>Team scope: Requires admin</li>
-        <li>Personal scope: Only creator can toggle</li>
-        </ul>
+        Turn a connector's sync or agent use on or off. Send `enabled` with the state you
+        want: a call for the state the connector is already in changes nothing and answers
+        `changed: false`, so a request can be sent again safely after a dropped connection
+        or a timeout. Without `enabled` the call flips the current state (on when off, off
+        when on); sent twice, that turns the connector back, so read `isActive` /
+        `isAgentActive` first. Turning sync on starts the first sync.
+
+        **Toggle Types:**
+
+        - `sync` - data synchronization
+        - `agent` - use by AI agents
+
+        **Before Sync Can Be Turned On:**
+
+        - The connector is configured (`isConfigured: true`)
+        - OAuth connectors: sign-in has completed
+        - The connection test against the source passes
+        - For agent: the connector supports agents (`supportsAgent: true`)
+        - Local FS: must be enabled from the owner device via the desktop app, which sends `deviceId` and `deviceName`. The first enable claims that device as owner.
+
+        **Permissions:**
+
+        - Team scope: Requires admin
+        - Personal scope: Only creator can toggle
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param connector_id: Connector instance ID
-        :param type: 'sync' flips data synchronization; 'agent' flips use by agents
+        :param type: 'sync' is data synchronization; 'agent' is use by agents
+        :param enabled: The state wanted. Omitted, the current state is flipped.
         :param full_sync: When turning sync on, start from scratch
+        :param for_config_save: Turning sync off only so a configuration change can be saved. This off's own marker hides nothing
+            for 30 minutes, whatever `recordsWhenOff` says; after that, a connector still off is treated as
+            turned off, and `recordsWhenOff` applies. It does not override another reason to hide: with `hide`,
+            a connector an admin turned off, or whose sign-in was rejected more than a day ago, stays hidden.
+
         :param device_id: Local FS only
         :param device_name: Local FS only
         :param retries: Override the default retry configuration for this method
@@ -76,7 +87,9 @@ class ConnectorControl(BaseSDK):
             connector_id=connector_id,
             body=models.ConnectorToggleRequest(
                 type=type_,
+                enabled=enabled,
                 full_sync=full_sync,
+                for_config_save=for_config_save,
                 device_id=device_id,
                 device_name=device_name,
             ),
@@ -131,17 +144,24 @@ class ConnectorControl(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ToggleConnectorResponse, http_res)
-        if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
-        ):
-            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
-            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "409", "application/json"):
             response_data = unmarshal_json_response(
                 errors.ToggleConnectorConflictUnion, http_res
             )
             raise errors.ToggleConnectorConflict(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404", "424"], "application/json"
+        ):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.ToggleConnectorTooManyRequestsUnion, http_res
+            )
+            raise errors.ToggleConnectorTooManyRequests(response_data, http_res)
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -162,7 +182,9 @@ class ConnectorControl(BaseSDK):
         *,
         connector_id: str,
         type_: models.ConnectorToggleRequestType,
+        enabled: Optional[bool] = None,
         full_sync: Optional[bool] = False,
+        for_config_save: Optional[bool] = False,
         device_id: Optional[str] = None,
         device_name: Optional[str] = None,
         retries: OptionalNullable[utils.RetryConfig] = UNSET,
@@ -172,34 +194,43 @@ class ConnectorControl(BaseSDK):
     ) -> models.ToggleConnectorResponse:
         r"""Toggle connector sync or agent
 
-        Flip a connector's sync or agent use: each call turns it on when it is off and
-        off when it is on. Read <code>isActive</code> / <code>isAgentActive</code> first. Turning sync on
-        starts the first sync.<br><br>
-        <b>Toggle Types:</b><br>
-        <ul>
-        <li><code>sync</code> - data synchronization</li>
-        <li><code>agent</code> - use by AI agents</li>
-        </ul>
-        <b>Before Sync Can Be Turned On:</b><br>
-        <ul>
-        <li>The connector is configured (<code>isConfigured: true</code>)</li>
-        <li>OAuth connectors: sign-in has completed</li>
-        <li>The connection test against the source passes</li>
-        <li>For agent: the connector supports agents (<code>supportsAgent: true</code>)</li>
-        <li>Local FS: must be enabled from the owner device via the desktop app, which sends <code>deviceId</code> and <code>deviceName</code>. The first enable claims that device as owner.</li>
-        </ul>
-        <b>Permissions:</b><br>
-        <ul>
-        <li>Team scope: Requires admin</li>
-        <li>Personal scope: Only creator can toggle</li>
-        </ul>
+        Turn a connector's sync or agent use on or off. Send `enabled` with the state you
+        want: a call for the state the connector is already in changes nothing and answers
+        `changed: false`, so a request can be sent again safely after a dropped connection
+        or a timeout. Without `enabled` the call flips the current state (on when off, off
+        when on); sent twice, that turns the connector back, so read `isActive` /
+        `isAgentActive` first. Turning sync on starts the first sync.
+
+        **Toggle Types:**
+
+        - `sync` - data synchronization
+        - `agent` - use by AI agents
+
+        **Before Sync Can Be Turned On:**
+
+        - The connector is configured (`isConfigured: true`)
+        - OAuth connectors: sign-in has completed
+        - The connection test against the source passes
+        - For agent: the connector supports agents (`supportsAgent: true`)
+        - Local FS: must be enabled from the owner device via the desktop app, which sends `deviceId` and `deviceName`. The first enable claims that device as owner.
+
+        **Permissions:**
+
+        - Team scope: Requires admin
+        - Personal scope: Only creator can toggle
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
 
         :param connector_id: Connector instance ID
-        :param type: 'sync' flips data synchronization; 'agent' flips use by agents
+        :param type: 'sync' is data synchronization; 'agent' is use by agents
+        :param enabled: The state wanted. Omitted, the current state is flipped.
         :param full_sync: When turning sync on, start from scratch
+        :param for_config_save: Turning sync off only so a configuration change can be saved. This off's own marker hides nothing
+            for 30 minutes, whatever `recordsWhenOff` says; after that, a connector still off is treated as
+            turned off, and `recordsWhenOff` applies. It does not override another reason to hide: with `hide`,
+            a connector an admin turned off, or whose sign-in was rejected more than a day ago, stays hidden.
+
         :param device_id: Local FS only
         :param device_name: Local FS only
         :param retries: Override the default retry configuration for this method
@@ -221,7 +252,9 @@ class ConnectorControl(BaseSDK):
             connector_id=connector_id,
             body=models.ConnectorToggleRequest(
                 type=type_,
+                enabled=enabled,
                 full_sync=full_sync,
+                for_config_save=for_config_save,
                 device_id=device_id,
                 device_name=device_name,
             ),
@@ -276,17 +309,24 @@ class ConnectorControl(BaseSDK):
         response_data: Any = None
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.ToggleConnectorResponse, http_res)
-        if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
-        ):
-            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
-            raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "409", "application/json"):
             response_data = unmarshal_json_response(
                 errors.ToggleConnectorConflictUnion, http_res
             )
             raise errors.ToggleConnectorConflict(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(
+            http_res, ["400", "401", "403", "404", "424"], "application/json"
+        ):
+            response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
+            raise errors.ErrorResponse(response_data, http_res)
+        if utils.match_response(http_res, "429", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.ToggleConnectorTooManyRequestsUnion, http_res
+            )
+            raise errors.ToggleConnectorTooManyRequests(response_data, http_res)
+        if utils.match_response(
+            http_res, ["500", "502", "503", "504"], "application/json"
+        ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):

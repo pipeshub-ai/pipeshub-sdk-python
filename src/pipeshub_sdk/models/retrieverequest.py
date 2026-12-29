@@ -2,20 +2,43 @@
 
 from __future__ import annotations
 from .filters import Filters, FiltersTypedDict
-from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
+from pipeshub_sdk.types import (
+    BaseModel,
+    Nullable,
+    OptionalNullable,
+    UNSET,
+    UNSET_SENTINEL,
+)
 import pydantic
 from pydantic import model_serializer
-from typing import Optional
+from typing import Literal, Optional
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
+RetrieveRequestCodeVectorScope = Literal[
+    "units",
+    "summary",
+]
+r"""Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh."""
+
+
 class RetrieveRequestTypedDict(TypedDict):
+    r"""A field not listed here is refused with `400 VALIDATION_ERROR` naming it
+    (`These fields aren't accepted here: maxChunkPerRecord.`), so a misspelt
+    option does not go unnoticed.
+
+    """
+
     query: str
-    r"""What to find. This text is always searched."""
+    r"""What to find. This text is always searched. A query of only spaces is refused as an empty one is."""
     limit: NotRequired[int]
     r"""Most chunks to return, best first. Left out, the AI service uses 8."""
-    filters: NotRequired[FiltersTypedDict]
-    r"""What retrieval is narrowed to for a turn: whole apps, and selections below app
+    filters: NotRequired[Nullable[FiltersTypedDict]]
+    r"""`null`, for `filters` or for any source list in it, means not given: the request runs as
+    if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+    An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+    What retrieval is narrowed to for a turn: whole apps, and selections below app
     level (record groups, folders, records). The keys are a union. For **org assistant**
     chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
     or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -27,9 +50,10 @@ class RetrieveRequestTypedDict(TypedDict):
     them. A selected node that does not exist or that the caller cannot read contributes
     nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
     for that; a chat turn is not failed, its search simply finds nothing.
-    At most 200 ids may be sent in one request, counted across all keys, and every id must
-    be a valid UUID. A key this schema does not list is refused with 400; the message names
-    the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+    At most 200 ids may be sent in one request, counted across the id lists above (`people`
+    has its own limits and does not count), and every id in the lists above must be a valid UUID.
+    A key this schema does not list is refused with 400; the message names the key and lists
+    the allowed ones. A value of the wrong type is refused with 400 too.
 
     A selection that covers more than the configured number of nodes (50,000 by default),
     or that touches a source still being prepared for folder-level search, is refused:
@@ -59,17 +83,29 @@ class RetrieveRequestTypedDict(TypedDict):
     org's model (slower). The original text is still searched.
 
     """
+    code_vector_scope: NotRequired[RetrieveRequestCodeVectorScope]
+    r"""Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh."""
 
 
 class RetrieveRequest(BaseModel):
+    r"""A field not listed here is refused with `400 VALIDATION_ERROR` naming it
+    (`These fields aren't accepted here: maxChunkPerRecord.`), so a misspelt
+    option does not go unnoticed.
+
+    """
+
     query: str
-    r"""What to find. This text is always searched."""
+    r"""What to find. This text is always searched. A query of only spaces is refused as an empty one is."""
 
     limit: Optional[int] = 8
     r"""Most chunks to return, best first. Left out, the AI service uses 8."""
 
-    filters: Optional[Filters] = None
-    r"""What retrieval is narrowed to for a turn: whole apps, and selections below app
+    filters: OptionalNullable[Filters] = UNSET
+    r"""`null`, for `filters` or for any source list in it, means not given: the request runs as
+    if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+    An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+    What retrieval is narrowed to for a turn: whole apps, and selections below app
     level (record groups, folders, records). The keys are a union. For **org assistant**
     chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
     or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -81,9 +117,10 @@ class RetrieveRequest(BaseModel):
     them. A selected node that does not exist or that the caller cannot read contributes
     nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
     for that; a chat turn is not failed, its search simply finds nothing.
-    At most 200 ids may be sent in one request, counted across all keys, and every id must
-    be a valid UUID. A key this schema does not list is refused with 400; the message names
-    the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+    At most 200 ids may be sent in one request, counted across the id lists above (`people`
+    has its own limits and does not count), and every id in the lists above must be a valid UUID.
+    A key this schema does not list is refused with 400; the message names the key and lists
+    the allowed ones. A value of the wrong type is refused with 400 too.
 
     A selection that covers more than the configured number of nodes (50,000 by default),
     or that touches a source still being prepared for folder-level search, is refused:
@@ -130,6 +167,12 @@ class RetrieveRequest(BaseModel):
 
     """
 
+    code_vector_scope: Annotated[
+        Optional[RetrieveRequestCodeVectorScope],
+        pydantic.Field(alias="codeVectorScope"),
+    ] = None
+    r"""Experiment, for measuring retrieval on source code. `units` (the default, also when left out) searches every point an indexed code file has: one per function or class, plus the file's summary. `summary` searches a code file by its summary alone; the symbols inside it are not matched. Other records are searched the same either way, and what you may read does not change: the option only narrows the search. It applies to the semantic search, not to keyword (grep) or knowledge-graph results. Until the code files already indexed have been prepared for it (a one-time job the indexing service runs after an upgrade), `summary` is refused rather than answered in part: `/search` and `/retrieve` and the non-streaming chat routes answer 422 with a message, and a chat stream ends with an error frame whose `code` is `code_vector_scope_not_ready`. Search without the option meanwhile. Text points of a code file written before block types were recorded are also left out of a `summary` search. Indexing the record again does not bring them back, because a block whose content is unchanged keeps its points: they come back only if that record's points are deleted before it is indexed again, or if the deployment keeps the old copy served while a re-index writes a new one (`INDEXING_KEEP_OLD_COPY`), which writes every point afresh."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -142,17 +185,27 @@ class RetrieveRequest(BaseModel):
                 "modifiedBefore",
                 "maxChunksPerRecord",
                 "rewriteQuery",
+                "codeVectorScope",
             ]
         )
+        nullable_fields = set(["filters"])
         serialized = handler(self)
         m = {}
 
         for n, f in type(self).model_fields.items():
             k = f.alias or n
             val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
 
             if val != UNSET_SENTINEL:
-                if val is not None or k not in optional_fields:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
                     m[k] = val
 
         return m

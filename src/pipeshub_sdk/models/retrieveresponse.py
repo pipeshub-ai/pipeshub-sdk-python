@@ -22,7 +22,11 @@ class RetrieveResponseTypedDict(TypedDict):
     request_id: NotRequired[str]
     r"""The request's id, as in the `x-request-id` response header."""
     message: NotRequired[Nullable[str]]
-    r"""Why `chunks` is empty, when it is; `null` when the search gave no reason. Absent when `chunks` is not empty."""
+    r"""Why `chunks` is empty, when it is; `null` when the search gave no reason. When `chunks` is not
+    empty, present only with `incomplete: true` and says why the chunks may be incomplete (for example
+    `Some sources couldn't be read just now, so these results are incomplete.`).
+
+    """
 
 
 class RetrieveResponse(BaseModel):
@@ -35,7 +39,11 @@ class RetrieveResponse(BaseModel):
     r"""The request's id, as in the `x-request-id` response header."""
 
     message: OptionalNullable[str] = UNSET
-    r"""Why `chunks` is empty, when it is; `null` when the search gave no reason. Absent when `chunks` is not empty."""
+    r"""Why `chunks` is empty, when it is; `null` when the search gave no reason. When `chunks` is not
+    empty, present only with `incomplete: true` and says why the chunks may be incomplete (for example
+    `Some sources couldn't be read just now, so these results are incomplete.`).
+
+    """
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):

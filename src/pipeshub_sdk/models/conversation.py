@@ -216,6 +216,21 @@ their entry in `sharedWith`, or `read` by default.
 """
 
 
+ConversationRole = Union[
+    Literal[
+        "owner",
+        "collaborator",
+        "viewer",
+    ],
+    UnrecognizedStr,
+]
+r"""Computed per request. The requester's role: `owner`; a `write`
+share is `collaborator`, a `read` share (or no share, such as a
+project member) is `viewer`.
+
+"""
+
+
 ConversationProjectVisibility = Union[
     Literal[
         "private",
@@ -289,6 +304,8 @@ class ConversationTypedDict(TypedDict):
     r"""Errors recorded against this conversation (e.g. failed message generations)."""
     metadata: NotRequired[Dict[str, Any]]
     r"""Free-form metadata attached to the conversation."""
+    rev: NotRequired[int]
+    r"""The conversation's change counter; it goes up each time the conversation changes."""
     last_activity_at: NotRequired[int]
     r"""Unix timestamp of last activity"""
     created_at: NotRequired[datetime]
@@ -303,6 +320,12 @@ class ConversationTypedDict(TypedDict):
     their entry in `sharedWith`, or `read` by default.
 
     """
+    role: NotRequired[ConversationRole]
+    r"""Computed per request. The requester's role: `owner`; a `write`
+    share is `collaborator`, a `read` share (or no share, such as a
+    project member) is `viewer`.
+
+    """
     project_id: NotRequired[Nullable[str]]
     r"""The project this conversation is linked to, if any. Set via
     `PUT /conversations/{conversationId}/project` or at creation
@@ -314,6 +337,12 @@ class ConversationTypedDict(TypedDict):
     keeps the conversation visible to its owner only; `project`
     exposes it to every member of the linked project. See
     `PATCH /conversations/{conversationId}/project-visibility`.
+
+    """
+    durable: NotRequired[bool]
+    r"""The conversation runs on the durable agent harness (returned by
+    the conversation detail reads). A client reads which harness the
+    chat is on from this, not from its latest answer.
 
     """
     shared_by: NotRequired[ConversationSharedByTypedDict]
@@ -415,6 +444,9 @@ class Conversation(BaseModel):
     metadata: Optional[Dict[str, Any]] = None
     r"""Free-form metadata attached to the conversation."""
 
+    rev: Optional[int] = None
+    r"""The conversation's change counter; it goes up each time the conversation changes."""
+
     last_activity_at: Annotated[
         Optional[int], pydantic.Field(alias="lastActivityAt")
     ] = None
@@ -438,6 +470,13 @@ class Conversation(BaseModel):
 
     """
 
+    role: Optional[ConversationRole] = None
+    r"""Computed per request. The requester's role: `owner`; a `write`
+    share is `collaborator`, a `read` share (or no share, such as a
+    project member) is `viewer`.
+
+    """
+
     project_id: Annotated[OptionalNullable[str], pydantic.Field(alias="projectId")] = (
         UNSET
     )
@@ -455,6 +494,13 @@ class Conversation(BaseModel):
     keeps the conversation visible to its owner only; `project`
     exposes it to every member of the linked project. See
     `PATCH /conversations/{conversationId}/project-visibility`.
+
+    """
+
+    durable: Optional[bool] = None
+    r"""The conversation runs on the durable agent harness (returned by
+    the conversation detail reads). A client reads which harness the
+    chat is on from this, not from its latest answer.
 
     """
 
@@ -497,13 +543,16 @@ class Conversation(BaseModel):
                 "deletedBy",
                 "conversationErrors",
                 "metadata",
+                "rev",
                 "lastActivityAt",
                 "createdAt",
                 "updatedAt",
                 "isOwner",
                 "accessLevel",
+                "role",
                 "projectId",
                 "projectVisibility",
+                "durable",
                 "sharedBy",
                 "agentKey",
                 "__v",

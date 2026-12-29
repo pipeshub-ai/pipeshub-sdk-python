@@ -13,7 +13,9 @@ class NavigateKnowledgeGraphRequestTypedDict(TypedDict):
     node_id: NotRequired[str]
     r"""The node to open. Take it from an `id` in a previous navigate or lookup response. Omit it entirely for the flat listing of everything reachable — the usual starting point. A URL or an issue key such as `PA-1787` also works: it is resolved to its record automatically. The value is trimmed before it is checked, so a blank one is refused like an empty one."""
     page: NotRequired[int]
-    r"""Page number, 1-indexed."""
+    r"""Page number, 1-indexed. Pages past 50 are refused with `400`; use `cursor` to go further. Ignored when `cursor` is sent."""
+    cursor: NotRequired[str]
+    r"""`pagination.next_cursor` from the previous page, copied exactly, sent with the same `nodeId` and `depth`. It chooses the page, and the filters and order are the ones the first page was listed with: `page` and the date and type filters of this request are ignored. A cursor that does not verify, was issued to another user, for another node or for other sources is refused with `400`."""
     limit: NotRequired[int]
     r"""Children per page. The minimum is 50 — smaller values are rejected rather than silently raised."""
     depth: NotRequired[int]
@@ -42,7 +44,13 @@ class NavigateKnowledgeGraphRequest(BaseModel):
         Optional[int],
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = 1
-    r"""Page number, 1-indexed."""
+    r"""Page number, 1-indexed. Pages past 50 are refused with `400`; use `cursor` to go further. Ignored when `cursor` is sent."""
+
+    cursor: Annotated[
+        Optional[str],
+        FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
+    ] = None
+    r"""`pagination.next_cursor` from the previous page, copied exactly, sent with the same `nodeId` and `depth`. It chooses the page, and the filters and order are the ones the first page was listed with: `page` and the date and type filters of this request are ignored. A cursor that does not verify, was issued to another user, for another node or for other sources is refused with `400`."""
 
     limit: Annotated[
         Optional[int],
@@ -97,6 +105,7 @@ class NavigateKnowledgeGraphRequest(BaseModel):
             [
                 "nodeId",
                 "page",
+                "cursor",
                 "limit",
                 "depth",
                 "nodeTypes",

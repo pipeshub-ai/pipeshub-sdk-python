@@ -1,7 +1,6 @@
 # AgentCreateConversationRequestProjectVisibility
 
-Only meaningful together with `projectId`. Overrides the
-project's default sharing behavior for this one conversation.
+Ignored: an agent conversation is never in a project.
 
 
 ## Example Usage

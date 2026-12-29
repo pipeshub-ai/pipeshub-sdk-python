@@ -29,7 +29,7 @@ class CreateOAuthConfigRequestConfigTypedDict(TypedDict):
     client_id: NotRequired[str]
     r"""OAuth client ID from your OAuth application"""
     client_secret: NotRequired[str]
-    r"""OAuth client secret; never in the create response, and returned by GET only to admins (masked when HIDE_SECRET_CONFIG is on)"""
+    r"""OAuth client secret; never in the create response, and returned by GET only to admins (masked unless the server sets HIDE_SECRET_CONFIG=false)"""
     tenant_id: NotRequired[str]
     r"""Azure tenant ID (required only for Microsoft connectors)"""
 
@@ -53,7 +53,7 @@ class CreateOAuthConfigRequestConfig(BaseModel):
     r"""OAuth client ID from your OAuth application"""
 
     client_secret: Annotated[Optional[str], pydantic.Field(alias="clientSecret")] = None
-    r"""OAuth client secret; never in the create response, and returned by GET only to admins (masked when HIDE_SECRET_CONFIG is on)"""
+    r"""OAuth client secret; never in the create response, and returned by GET only to admins (masked unless the server sets HIDE_SECRET_CONFIG=false)"""
 
     tenant_id: Annotated[Optional[str], pydantic.Field(alias="tenantId")] = None
     r"""Azure tenant ID (required only for Microsoft connectors)"""

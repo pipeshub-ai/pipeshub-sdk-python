@@ -2,18 +2,31 @@
 
 from __future__ import annotations
 from .agentcapabilities import AgentCapabilities, AgentCapabilitiesTypedDict
-from .chatattachmentref import ChatAttachmentRef, ChatAttachmentRefTypedDict
+from .chatattachmentref import ChatAttachmentRefInput, ChatAttachmentRefInputTypedDict
 from .filters import Filters, FiltersTypedDict
 from .toolapprovalanswer import ToolApprovalAnswer, ToolApprovalAnswerTypedDict
 from datetime import datetime
-from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
+from pipeshub_sdk.types import (
+    BaseModel,
+    Nullable,
+    OptionalNullable,
+    UNSET,
+    UNSET_SENTINEL,
+)
 import pydantic
 from pydantic import model_serializer
 from typing import List, Literal, Optional
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
-AgentRegenerateRequestChatMode = Literal["quick",]
+AgentRegenerateRequestChatMode = Literal[
+    "quick",
+    "auto",
+    "react",
+    "deep",
+    "planExecute",
+    "verification",
+]
 
 
 AgentRegenerateRequestReasoningEffort = Literal[
@@ -39,18 +52,76 @@ compatibility with callers that already send it.
 
 
 class AgentRegenerateRequestTypedDict(TypedDict):
-    r"""Regeneration payload for a scoped agent conversation. The public
-    gateway requires `chatMode: quick`; all other fields retain the
-    semantics defined by `RegenerateRequest`.
+    r"""Regeneration payload for a scoped agent conversation. `chatMode`
+    is required, one of the agent's modes; all other fields retain
+    the semantics defined by `RegenerateRequest`.
 
     """
 
     chat_mode: AgentRegenerateRequestChatMode
+    no_sources: NotRequired[bool]
+    r"""Inside a project: the caller turned every one of the project's
+    sources off. Empty `filters` then search only the project's own
+    uploaded files instead of its whole scope. Left out, empty
+    `filters` in a project mean the whole project. When the project
+    can't be loaded for the turn, as after the caller lost access to
+    it, no source is searched. Ignored outside a project, unless
+    the question was stored with `appliedFilters.narrowed` `true`: it
+    comes from a project the chat has left since, and no source is
+    searched.
+
+    """
+    created_after: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    created_before: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    modified_after: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+    modified_before: NotRequired[str]
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
     query: NotRequired[str]
     r"""The edited question to answer in place of the stored one. Only the
-    last question of a conversation can be edited, and not one that ran
-    an approved action or is itself a tool-approval or question-card
-    answer. A turn that went through an answered question card can be
+    last question of a conversation can be edited, and not one whose
+    answer ran an action or that is itself a tool-approval or question-card
+    answer. An answer saved before actions were marked on it may not say
+    that it ran one, so its question may still be edited: do not rely on
+    this refusal alone to keep an action from running again. A turn that went through an answered question card can be
     edited: the question is rewritten and the whole turn, including its
     card and the card's answers, is replaced by the new answer. A card
     turn that spans more than 50 saved rows cannot be edited; the
@@ -61,7 +132,7 @@ class AgentRegenerateRequestTypedDict(TypedDict):
     card turn as they were.
 
     """
-    attachments: NotRequired[List[ChatAttachmentRefTypedDict]]
+    attachments: NotRequired[List[ChatAttachmentRefInputTypedDict]]
     r"""The files of the edited question, replacing the stored ones. An
     empty list removes them all; omitted keeps the stored files. A
     change of files alone, with the same `query`, also counts as an
@@ -69,8 +140,12 @@ class AgentRegenerateRequestTypedDict(TypedDict):
     of the chat may still refer to them.
 
     """
-    filters: NotRequired[FiltersTypedDict]
-    r"""What retrieval is narrowed to for a turn: whole apps, and selections below app
+    filters: NotRequired[Nullable[FiltersTypedDict]]
+    r"""`null`, for `filters` or for any source list in it, means not given: the request runs as
+    if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+    An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+    What retrieval is narrowed to for a turn: whole apps, and selections below app
     level (record groups, folders, records). The keys are a union. For **org assistant**
     chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
     or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -82,9 +157,10 @@ class AgentRegenerateRequestTypedDict(TypedDict):
     them. A selected node that does not exist or that the caller cannot read contributes
     nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
     for that; a chat turn is not failed, its search simply finds nothing.
-    At most 200 ids may be sent in one request, counted across all keys, and every id must
-    be a valid UUID. A key this schema does not list is refused with 400; the message names
-    the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+    At most 200 ids may be sent in one request, counted across the id lists above (`people`
+    has its own limits and does not count), and every id in the lists above must be a valid UUID.
+    A key this schema does not list is refused with 400; the message names the key and lists
+    the allowed ones. A value of the wrong type is refused with 400 too.
 
     A selection that covers more than the configured number of nodes (50,000 by default),
     or that touches a source still being prepared for folder-level search, is refused:
@@ -134,13 +210,17 @@ class AgentRegenerateRequestTypedDict(TypedDict):
     tools: NotRequired[List[str]]
     r"""Optional list of tool identifiers (fully-qualified action names
     such as `jira.create_issue`) the agent may invoke when
-    regenerating. Applicable only in agent chat modes. Regenerating
+    regenerating. When omitted the agent may use any configured tool;
+    an empty list leaves out all of them. A chat in a project never gets
+    more than the project's own tools.
+    Applicable only in agent chat modes. Regenerating
     in the assistant's agent mode, web search is not governed by this
     list; `agentCapabilities.webSearch` turns it on or off.
     Regenerating a named agent's message (`AgentRegenerateRequest`),
     a list that leaves out `web_search` turns off the agent's web
     search for the turn, even when `agentCapabilities.webSearch` is
-    true.
+    true. `agentCapabilities.actions` set to `false` leaves out every
+    toolset and MCP tool, whatever this list names.
 
     """
     protocol: NotRequired[AgentRegenerateRequestProtocol]
@@ -162,23 +242,33 @@ class AgentRegenerateRequestTypedDict(TypedDict):
     `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
     stopped on the card: the saved call runs (when allowed) and its result answers the call
     the model made, in the same reply. The call is the one saved server-side when the card was
-    shown (answerable for 15 minutes, settled once, bound to the asking user and
+    shown (answerable for 60 minutes, settled once, bound to the asking user and
     conversation); only its id and the answer travel here. A reply that answered a card
     can't be regenerated.
 
     """
     run_id: NotRequired[str]
-    r"""Client-generated identifier for this regeneration run. Send it
+    r"""Client-generated identifier for this regeneration. Send it
     here to enable `POST .../cancel {runId}` while it is still
     generating.
+    It names the turn, not the run: when the durable harness serves
+    the turn the server names the run itself (the `runId` in the
+    stream's `conversation_created` and `RUN_STARTED` frames), and
+    either id stops it. The same request sent again with the same
+    `runId` is the same turn, not a second one: for an hour it is
+    refused with `409`, unless the durable harness
+    serves the turn. A request that was itself refused leaves its
+    `runId` free. It is scoped to the
+    caller: another user or org sending the same value gets a turn of
+    its own and can stop nothing of yours.
 
     """
 
 
 class AgentRegenerateRequest(BaseModel):
-    r"""Regeneration payload for a scoped agent conversation. The public
-    gateway requires `chatMode: quick`; all other fields retain the
-    semantics defined by `RegenerateRequest`.
+    r"""Regeneration payload for a scoped agent conversation. `chatMode`
+    is required, one of the agent's modes; all other fields retain
+    the semantics defined by `RegenerateRequest`.
 
     """
 
@@ -186,11 +276,80 @@ class AgentRegenerateRequest(BaseModel):
         AgentRegenerateRequestChatMode, pydantic.Field(alias="chatMode")
     ]
 
+    no_sources: Annotated[Optional[bool], pydantic.Field(alias="noSources")] = None
+    r"""Inside a project: the caller turned every one of the project's
+    sources off. Empty `filters` then search only the project's own
+    uploaded files instead of its whole scope. Left out, empty
+    `filters` in a project mean the whole project. When the project
+    can't be loaded for the turn, as after the caller lost access to
+    it, no source is searched. Ignored outside a project, unless
+    the question was stored with `appliedFilters.narrowed` `true`: it
+    comes from a project the chat has left since, and no source is
+    searched.
+
+    """
+
+    created_after: Annotated[Optional[str], pydantic.Field(alias="createdAfter")] = None
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    created_before: Annotated[Optional[str], pydantic.Field(alias="createdBefore")] = (
+        None
+    )
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    modified_after: Annotated[Optional[str], pydantic.Field(alias="modifiedAfter")] = (
+        None
+    )
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
+    modified_before: Annotated[
+        Optional[str], pydantic.Field(alias="modifiedBefore")
+    ] = None
+    r"""A date bound on the source's own date, held by the turn's knowledge search and exact record query (a request filter, not
+    something the model chooses). `YYYY-MM-DD` (a day in UTC: an `...After` bound starts it, a `...Before`
+    bound includes all of it), or an ISO 8601 datetime with a timezone offset such as `2025-01-15T08:00:00-07:00`
+    or `2025-01-15T00:00:00Z`. A datetime without an offset, any other text, year 0000, an `...After` bound later
+    than its `...Before` bound, and an `...After` bound in the future (more than 5 minutes after the server's
+    clock, so `createdAfter` of tomorrow in UTC) are refused with 400 and the message `<field> cannot be in the
+    future.` for the last. A `...Before` bound in the future is accepted. `createdAfter` / `createdBefore` bound when the source record was
+    created; `modifiedAfter` / `modifiedBefore` bound when it last changed. The same values `POST /search` takes.
+
+    """
+
     query: Optional[str] = None
     r"""The edited question to answer in place of the stored one. Only the
-    last question of a conversation can be edited, and not one that ran
-    an approved action or is itself a tool-approval or question-card
-    answer. A turn that went through an answered question card can be
+    last question of a conversation can be edited, and not one whose
+    answer ran an action or that is itself a tool-approval or question-card
+    answer. An answer saved before actions were marked on it may not say
+    that it ran one, so its question may still be edited: do not rely on
+    this refusal alone to keep an action from running again. A turn that went through an answered question card can be
     edited: the question is rewritten and the whole turn, including its
     card and the card's answers, is replaced by the new answer. A card
     turn that spans more than 50 saved rows cannot be edited; the
@@ -202,7 +361,7 @@ class AgentRegenerateRequest(BaseModel):
 
     """
 
-    attachments: Optional[List[ChatAttachmentRef]] = None
+    attachments: Optional[List[ChatAttachmentRefInput]] = None
     r"""The files of the edited question, replacing the stored ones. An
     empty list removes them all; omitted keeps the stored files. A
     change of files alone, with the same `query`, also counts as an
@@ -211,8 +370,12 @@ class AgentRegenerateRequest(BaseModel):
 
     """
 
-    filters: Optional[Filters] = None
-    r"""What retrieval is narrowed to for a turn: whole apps, and selections below app
+    filters: OptionalNullable[Filters] = UNSET
+    r"""`null`, for `filters` or for any source list in it, means not given: the request runs as
+    if it were left out. On an agent turn that is the agent's own knowledge of that kind.
+    An empty list keeps its meaning: none of that kind. A `null` `people` is refused.
+
+    What retrieval is narrowed to for a turn: whole apps, and selections below app
     level (record groups, folders, records). The keys are a union. For **org assistant**
     chat streams, send explicit lists. For **agent** chat streams, send explicit id lists,
     or **omit** `filters` (and `tools`) to let the service use the agent’s stored knowledge
@@ -224,9 +387,10 @@ class AgentRegenerateRequest(BaseModel):
     them. A selected node that does not exist or that the caller cannot read contributes
     nothing; when nothing valid remains the turn searches nothing. `/search` answers 404
     for that; a chat turn is not failed, its search simply finds nothing.
-    At most 200 ids may be sent in one request, counted across all keys, and every id must
-    be a valid UUID. A key this schema does not list is refused with 400; the message names
-    the key and lists the allowed ones. A value of the wrong type is refused with 400 too.
+    At most 200 ids may be sent in one request, counted across the id lists above (`people`
+    has its own limits and does not count), and every id in the lists above must be a valid UUID.
+    A key this schema does not list is refused with 400; the message names the key and lists
+    the allowed ones. A value of the wrong type is refused with 400 too.
 
     A selection that covers more than the configured number of nodes (50,000 by default),
     or that touches a source still being prepared for folder-level search, is refused:
@@ -291,13 +455,17 @@ class AgentRegenerateRequest(BaseModel):
     tools: Optional[List[str]] = None
     r"""Optional list of tool identifiers (fully-qualified action names
     such as `jira.create_issue`) the agent may invoke when
-    regenerating. Applicable only in agent chat modes. Regenerating
+    regenerating. When omitted the agent may use any configured tool;
+    an empty list leaves out all of them. A chat in a project never gets
+    more than the project's own tools.
+    Applicable only in agent chat modes. Regenerating
     in the assistant's agent mode, web search is not governed by this
     list; `agentCapabilities.webSearch` turns it on or off.
     Regenerating a named agent's message (`AgentRegenerateRequest`),
     a list that leaves out `web_search` turns off the agent's web
     search for the turn, even when `agentCapabilities.webSearch` is
-    true.
+    true. `agentCapabilities.actions` set to `false` leaves out every
+    toolset and MCP tool, whatever this list names.
 
     """
 
@@ -326,16 +494,26 @@ class AgentRegenerateRequest(BaseModel):
     `Tool approval: allow` or `Tool approval: deny`, and the request carries on the turn that
     stopped on the card: the saved call runs (when allowed) and its result answers the call
     the model made, in the same reply. The call is the one saved server-side when the card was
-    shown (answerable for 15 minutes, settled once, bound to the asking user and
+    shown (answerable for 60 minutes, settled once, bound to the asking user and
     conversation); only its id and the answer travel here. A reply that answered a card
     can't be regenerated.
 
     """
 
     run_id: Annotated[Optional[str], pydantic.Field(alias="runId")] = None
-    r"""Client-generated identifier for this regeneration run. Send it
+    r"""Client-generated identifier for this regeneration. Send it
     here to enable `POST .../cancel {runId}` while it is still
     generating.
+    It names the turn, not the run: when the durable harness serves
+    the turn the server names the run itself (the `runId` in the
+    stream's `conversation_created` and `RUN_STARTED` frames), and
+    either id stops it. The same request sent again with the same
+    `runId` is the same turn, not a second one: for an hour it is
+    refused with `409`, unless the durable harness
+    serves the turn. A request that was itself refused leaves its
+    `runId` free. It is scoped to the
+    caller: another user or org sending the same value gets a turn of
+    its own and can stop nothing of yours.
 
     """
 
@@ -343,6 +521,11 @@ class AgentRegenerateRequest(BaseModel):
     def serialize_model(self, handler):
         optional_fields = set(
             [
+                "noSources",
+                "createdAfter",
+                "createdBefore",
+                "modifiedAfter",
+                "modifiedBefore",
                 "query",
                 "attachments",
                 "filters",
@@ -360,15 +543,24 @@ class AgentRegenerateRequest(BaseModel):
                 "runId",
             ]
         )
+        nullable_fields = set(["filters"])
         serialized = handler(self)
         m = {}
 
         for n, f in type(self).model_fields.items():
             k = f.alias or n
             val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
 
             if val != UNSET_SENTINEL:
-                if val is not None or k not in optional_fields:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
                     m[k] = val
 
         return m

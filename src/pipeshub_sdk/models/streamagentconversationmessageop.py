@@ -5,10 +5,17 @@ from .agentaddmessagestreamrequest import (
     AgentAddMessageStreamRequest,
     AgentAddMessageStreamRequestTypedDict,
 )
-from pipeshub_sdk.types import BaseModel
-from pipeshub_sdk.utils import FieldMetadata, PathParamMetadata, RequestMetadata
+from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
+from pipeshub_sdk.utils import (
+    FieldMetadata,
+    HeaderMetadata,
+    PathParamMetadata,
+    RequestMetadata,
+)
 import pydantic
-from typing_extensions import Annotated, TypedDict
+from pydantic import model_serializer
+from typing import Optional
+from typing_extensions import Annotated, NotRequired, TypedDict
 
 
 class StreamAgentConversationMessageRequestTypedDict(TypedDict):
@@ -16,6 +23,13 @@ class StreamAgentConversationMessageRequestTypedDict(TypedDict):
     conversation_id: str
     body: AgentAddMessageStreamRequestTypedDict
     r"""Follow-up message payload for the agent conversation stream."""
+    idempotency_key: NotRequired[str]
+    r"""Names this turn so a client can send it again without a second run:
+    a turn the durable agent harness admitted under the same key streams
+    that run again. Without it, the body's `runId` names the turn.
+    1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
+
+    """
 
 
 class StreamAgentConversationMessageRequest(BaseModel):
@@ -36,3 +50,31 @@ class StreamAgentConversationMessageRequest(BaseModel):
         FieldMetadata(request=RequestMetadata(media_type="application/json")),
     ]
     r"""Follow-up message payload for the agent conversation stream."""
+
+    idempotency_key: Annotated[
+        Optional[str],
+        pydantic.Field(alias="Idempotency-Key"),
+        FieldMetadata(header=HeaderMetadata(style="simple", explode=False)),
+    ] = None
+    r"""Names this turn so a client can send it again without a second run:
+    a turn the durable agent harness admitted under the same key streams
+    that run again. Without it, the body's `runId` names the turn.
+    1-128 characters of `A-Z a-z 0-9 . _ : -`; anything else is a `400`.
+
+    """
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["Idempotency-Key"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m

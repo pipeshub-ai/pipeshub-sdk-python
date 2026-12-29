@@ -13,10 +13,26 @@ from .agentconversationdetailpagination import (
     AgentConversationDetailPagination,
     AgentConversationDetailPaginationTypedDict,
 )
+from .conversationfork import ConversationFork, ConversationForkTypedDict
+from .conversationforkorigin import (
+    ConversationForkOrigin,
+    ConversationForkOriginTypedDict,
+)
 from .conversationmodelinfo import ConversationModelInfo, ConversationModelInfoTypedDict
+from .conversationscheduleorigin import (
+    ConversationScheduleOrigin,
+    ConversationScheduleOriginTypedDict,
+)
 from .conversationsharedby import ConversationSharedBy, ConversationSharedByTypedDict
 from datetime import datetime
-from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL, UnrecognizedStr
+from pipeshub_sdk.types import (
+    BaseModel,
+    Nullable,
+    OptionalNullable,
+    UNSET,
+    UNSET_SENTINEL,
+    UnrecognizedStr,
+)
 import pydantic
 from pydantic import model_serializer
 from typing import List, Literal, Optional, Union
@@ -36,6 +52,8 @@ class AgentConversationDetailSharedWithTypedDict(TypedDict):
     id: NotRequired[str]
     user_id: NotRequired[str]
     access_level: NotRequired[AgentConversationDetailAccessLevel]
+    added_at: NotRequired[datetime]
+    r"""When the person was given access."""
 
 
 class AgentConversationDetailSharedWith(BaseModel):
@@ -48,9 +66,12 @@ class AgentConversationDetailSharedWith(BaseModel):
         pydantic.Field(alias="accessLevel"),
     ] = None
 
+    added_at: Annotated[Optional[datetime], pydantic.Field(alias="addedAt")] = None
+    r"""When the person was given access."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["_id", "userId", "accessLevel"])
+        optional_fields = set(["_id", "userId", "accessLevel", "addedAt"])
         serialized = handler(self)
         m = {}
 
@@ -94,8 +115,9 @@ class AgentConversationDetailTypedDict(TypedDict):
     messages: List[AgentConversationDetailMessageTypedDict]
     pagination: AgentConversationDetailPaginationTypedDict
     r"""Message pagination returned inside the `conversation` object. The
-    handler paginates backwards from the end of the stored message array,
-    then sorts the selected page in memory before serialization.
+    handler paginates backwards from the end of the stored message array.
+    The selected page keeps the stored order, unless `sortBy` names
+    `messageType` or `content`, which sorts the page by that field.
 
     """
     access: AgentConversationDetailAccessTypedDict
@@ -109,8 +131,31 @@ class AgentConversationDetailTypedDict(TypedDict):
     conversation initiator (the only user who can share a chat).
 
     """
+    durable: NotRequired[bool]
+    r"""The conversation runs on the durable agent harness. A client reads
+    which harness the chat is on from this, not from its latest answer.
+
+    """
+    forked_from: NotRequired[ConversationForkOriginTypedDict]
+    r"""Where a forked conversation was copied from. Present only on a fork.
+
+    """
+    forks: NotRequired[List[ConversationForkTypedDict]]
+    r"""The caller's own forks of this conversation, oldest first. Absent when there are none."""
+    origin: NotRequired[ConversationScheduleOriginTypedDict]
+    r"""ADR-SCH-02: the schedule whose firing made this conversation (a classic chat turn run as the schedule's owner). Absent on every other conversation."""
     model_info: NotRequired[ConversationModelInfoTypedDict]
     r"""AI model configuration recorded against a conversation or message."""
+    rev: NotRequired[int]
+    r"""The conversation's change counter when the page was read. A client that follows
+    changes asks for those after this value.
+
+    """
+    active_run_id: NotRequired[Nullable[str]]
+    r"""The run still answering in this conversation, which the caller can follow; `null` when none
+    is. Absent when the server does not run conversations as durable runs.
+
+    """
 
 
 class AgentConversationDetail(BaseModel):
@@ -134,8 +179,9 @@ class AgentConversationDetail(BaseModel):
 
     pagination: AgentConversationDetailPagination
     r"""Message pagination returned inside the `conversation` object. The
-    handler paginates backwards from the end of the stored message array,
-    then sorts the selected page in memory before serialization.
+    handler paginates backwards from the end of the stored message array.
+    The selected page keeps the stored order, unless `sortBy` names
+    `messageType` or `content`, which sorts the page by that field.
 
     """
 
@@ -162,10 +208,43 @@ class AgentConversationDetail(BaseModel):
 
     """
 
+    durable: Optional[bool] = None
+    r"""The conversation runs on the durable agent harness. A client reads
+    which harness the chat is on from this, not from its latest answer.
+
+    """
+
+    forked_from: Annotated[
+        Optional[ConversationForkOrigin], pydantic.Field(alias="forkedFrom")
+    ] = None
+    r"""Where a forked conversation was copied from. Present only on a fork.
+
+    """
+
+    forks: Optional[List[ConversationFork]] = None
+    r"""The caller's own forks of this conversation, oldest first. Absent when there are none."""
+
+    origin: Optional[ConversationScheduleOrigin] = None
+    r"""ADR-SCH-02: the schedule whose firing made this conversation (a classic chat turn run as the schedule's owner). Absent on every other conversation."""
+
     model_info: Annotated[
         Optional[ConversationModelInfo], pydantic.Field(alias="modelInfo")
     ] = None
     r"""AI model configuration recorded against a conversation or message."""
+
+    rev: Optional[int] = None
+    r"""The conversation's change counter when the page was read. A client that follows
+    changes asks for those after this value.
+
+    """
+
+    active_run_id: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="activeRunId")
+    ] = UNSET
+    r"""The run still answering in this conversation, which the caller can follow; `null` when none
+    is. Absent when the server does not run conversations as durable runs.
+
+    """
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
@@ -177,18 +256,33 @@ class AgentConversationDetail(BaseModel):
                 "status",
                 "failReason",
                 "sharedBy",
+                "durable",
+                "forkedFrom",
+                "forks",
+                "origin",
                 "modelInfo",
+                "rev",
+                "activeRunId",
             ]
         )
+        nullable_fields = set(["activeRunId"])
         serialized = handler(self)
         m = {}
 
         for n, f in type(self).model_fields.items():
             k = f.alias or n
             val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
 
             if val != UNSET_SENTINEL:
-                if val is not None or k not in optional_fields:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
                     m[k] = val
 
         return m

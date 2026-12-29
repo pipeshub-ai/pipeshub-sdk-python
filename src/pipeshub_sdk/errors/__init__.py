@@ -6,11 +6,28 @@ from typing import Any, TYPE_CHECKING
 from pipeshub_sdk.utils.dynamic_imports import lazy_getattr, lazy_dir
 
 if TYPE_CHECKING:
-    from .applicationjsonerrorresponse import (
-        ApplicationJSONErrorResponse,
-        ApplicationJSONErrorResponseData,
+    from .addagentconversationmessageop import (
+        AddAgentConversationMessageTooManyRequests,
+        AddAgentConversationMessageTooManyRequestsUnion,
+    )
+    from .addmessageop import AddMessageTooManyRequests, AddMessageTooManyRequestsUnion
+    from .connectoroauthcallbackfailure_error import (
+        ConnectorOAuthCallbackFailureError,
+        ConnectorOAuthCallbackFailureErrorData,
+    )
+    from .createagentconversationop import (
+        CreateAgentConversationTooManyRequests,
+        CreateAgentConversationTooManyRequestsUnion,
+    )
+    from .createconversationop import (
+        CreateConversationTooManyRequests,
+        CreateConversationTooManyRequestsUnion,
     )
     from .errorresponse import ErrorResponse, ErrorResponseData
+    from .getfilterfieldoptionsop import (
+        GetFilterFieldOptionsTooManyRequests,
+        GetFilterFieldOptionsTooManyRequestsUnion,
+    )
     from .getknowledgehubchildnodesop import (
         GetKnowledgeHubChildNodesServiceUnavailableError,
         GetKnowledgeHubChildNodesServiceUnavailableErrorData,
@@ -23,18 +40,30 @@ if TYPE_CHECKING:
         GetKnowledgeHubRootNodesUnprocessableEntityError,
         GetKnowledgeHubRootNodesUnprocessableEntityErrorData,
     )
+    from .handleoauthcallbackop import (
+        HandleOAuthCallbackBadRequest,
+        HandleOAuthCallbackBadRequestUnion,
+        ServiceUnavailable,
+        ServiceUnavailableUnion,
+    )
     from .localfsdesktoprefusal_error import (
         LocalFsDesktopRefusalError,
         LocalFsDesktopRefusalErrorData,
     )
     from .no_response_error import NoResponseError
     from .oauthbearertokenerror import OAuthBearerTokenError, OAuthBearerTokenErrorData
-    from .oauthclientmanagementratelimiterror import (
-        OAuthClientManagementRateLimitError,
-        OAuthClientManagementRateLimitErrorData,
-    )
     from .oautherrorresponse import OAuthErrorResponse, OAuthErrorResponseData
-    from .oauthtokenop import BadRequest, BadRequestUnion
+    from .oauthintrospectop import (
+        OauthIntrospectBadRequest,
+        OauthIntrospectBadRequestUnion,
+    )
+    from .oauthrevokeop import OauthRevokeBadRequest, OauthRevokeBadRequestUnion
+    from .oauthtokenop import (
+        OauthTokenBadRequest,
+        OauthTokenBadRequestUnion,
+        OauthTokenInternalServerError,
+        OauthTokenInternalServerErrorUnion,
+    )
     from .oauthuserinfoop import (
         OauthUserInfoInternalServerError,
         OauthUserInfoInternalServerErrorUnion,
@@ -66,25 +95,38 @@ if TYPE_CHECKING:
         StreamRecordErrorResponse,
         StreamRecordErrorResponseData,
     )
-    from .toggleconnectorop import ToggleConnectorConflict, ToggleConnectorConflictUnion
-    from .uploadagentconversationchatattachmentsop import (
-        UploadAgentConversationChatAttachmentsUnprocessableEntityError,
-        UploadAgentConversationChatAttachmentsUnprocessableEntityErrorData,
+    from .toggleconnectorop import (
+        ToggleConnectorConflict,
+        ToggleConnectorConflictUnion,
+        ToggleConnectorTooManyRequests,
+        ToggleConnectorTooManyRequestsUnion,
+    )
+    from .uploadrecordsop import (
+        UploadRecordsTooManyRequests,
+        UploadRecordsTooManyRequestsUnion,
     )
 
 __all__ = [
-    "ApplicationJSONErrorResponse",
-    "ApplicationJSONErrorResponseData",
-    "BadRequest",
+    "AddAgentConversationMessageTooManyRequests",
+    "AddAgentConversationMessageTooManyRequestsUnion",
+    "AddMessageTooManyRequests",
+    "AddMessageTooManyRequestsUnion",
     "BadRequestError",
     "BadRequestErrorData",
-    "BadRequestUnion",
+    "ConnectorOAuthCallbackFailureError",
+    "ConnectorOAuthCallbackFailureErrorData",
+    "CreateAgentConversationTooManyRequests",
+    "CreateAgentConversationTooManyRequestsUnion",
+    "CreateConversationTooManyRequests",
+    "CreateConversationTooManyRequestsUnion",
     "ErrorResponse",
     "ErrorResponseData",
     "Forbidden",
     "ForbiddenError",
     "ForbiddenErrorData",
     "ForbiddenUnion",
+    "GetFilterFieldOptionsTooManyRequests",
+    "GetFilterFieldOptionsTooManyRequestsUnion",
     "GetKnowledgeHubChildNodesServiceUnavailableError",
     "GetKnowledgeHubChildNodesServiceUnavailableErrorData",
     "GetKnowledgeHubChildNodesUnprocessableEntityError",
@@ -93,15 +135,23 @@ __all__ = [
     "GetKnowledgeHubRootNodesServiceUnavailableErrorData",
     "GetKnowledgeHubRootNodesUnprocessableEntityError",
     "GetKnowledgeHubRootNodesUnprocessableEntityErrorData",
+    "HandleOAuthCallbackBadRequest",
+    "HandleOAuthCallbackBadRequestUnion",
     "LocalFsDesktopRefusalError",
     "LocalFsDesktopRefusalErrorData",
     "NoResponseError",
     "OAuthBearerTokenError",
     "OAuthBearerTokenErrorData",
-    "OAuthClientManagementRateLimitError",
-    "OAuthClientManagementRateLimitErrorData",
     "OAuthErrorResponse",
     "OAuthErrorResponseData",
+    "OauthIntrospectBadRequest",
+    "OauthIntrospectBadRequestUnion",
+    "OauthRevokeBadRequest",
+    "OauthRevokeBadRequestUnion",
+    "OauthTokenBadRequest",
+    "OauthTokenBadRequestUnion",
+    "OauthTokenInternalServerError",
+    "OauthTokenInternalServerErrorUnion",
     "OauthUserInfoInternalServerError",
     "OauthUserInfoInternalServerErrorUnion",
     "PipeshubDefaultError",
@@ -113,23 +163,37 @@ __all__ = [
     "ResyncConnectorConflictUnion",
     "SearchHistoryInternalServerError",
     "SearchHistoryInternalServerErrorData",
+    "ServiceUnavailable",
+    "ServiceUnavailableUnion",
     "StreamRecordBufferInternalServerError",
     "StreamRecordBufferInternalServerErrorUnion",
     "StreamRecordErrorResponse",
     "StreamRecordErrorResponseData",
     "ToggleConnectorConflict",
     "ToggleConnectorConflictUnion",
+    "ToggleConnectorTooManyRequests",
+    "ToggleConnectorTooManyRequestsUnion",
     "UnauthorizedError",
     "UnauthorizedErrorData",
-    "UploadAgentConversationChatAttachmentsUnprocessableEntityError",
-    "UploadAgentConversationChatAttachmentsUnprocessableEntityErrorData",
+    "UploadRecordsTooManyRequests",
+    "UploadRecordsTooManyRequestsUnion",
 ]
 
 _dynamic_imports: dict[str, str] = {
-    "ApplicationJSONErrorResponse": ".applicationjsonerrorresponse",
-    "ApplicationJSONErrorResponseData": ".applicationjsonerrorresponse",
+    "AddAgentConversationMessageTooManyRequests": ".addagentconversationmessageop",
+    "AddAgentConversationMessageTooManyRequestsUnion": ".addagentconversationmessageop",
+    "AddMessageTooManyRequests": ".addmessageop",
+    "AddMessageTooManyRequestsUnion": ".addmessageop",
+    "ConnectorOAuthCallbackFailureError": ".connectoroauthcallbackfailure_error",
+    "ConnectorOAuthCallbackFailureErrorData": ".connectoroauthcallbackfailure_error",
+    "CreateAgentConversationTooManyRequests": ".createagentconversationop",
+    "CreateAgentConversationTooManyRequestsUnion": ".createagentconversationop",
+    "CreateConversationTooManyRequests": ".createconversationop",
+    "CreateConversationTooManyRequestsUnion": ".createconversationop",
     "ErrorResponse": ".errorresponse",
     "ErrorResponseData": ".errorresponse",
+    "GetFilterFieldOptionsTooManyRequests": ".getfilterfieldoptionsop",
+    "GetFilterFieldOptionsTooManyRequestsUnion": ".getfilterfieldoptionsop",
     "GetKnowledgeHubChildNodesServiceUnavailableError": ".getknowledgehubchildnodesop",
     "GetKnowledgeHubChildNodesServiceUnavailableErrorData": ".getknowledgehubchildnodesop",
     "GetKnowledgeHubChildNodesUnprocessableEntityError": ".getknowledgehubchildnodesop",
@@ -138,17 +202,25 @@ _dynamic_imports: dict[str, str] = {
     "GetKnowledgeHubRootNodesServiceUnavailableErrorData": ".getknowledgehubrootnodesop",
     "GetKnowledgeHubRootNodesUnprocessableEntityError": ".getknowledgehubrootnodesop",
     "GetKnowledgeHubRootNodesUnprocessableEntityErrorData": ".getknowledgehubrootnodesop",
+    "HandleOAuthCallbackBadRequest": ".handleoauthcallbackop",
+    "HandleOAuthCallbackBadRequestUnion": ".handleoauthcallbackop",
+    "ServiceUnavailable": ".handleoauthcallbackop",
+    "ServiceUnavailableUnion": ".handleoauthcallbackop",
     "LocalFsDesktopRefusalError": ".localfsdesktoprefusal_error",
     "LocalFsDesktopRefusalErrorData": ".localfsdesktoprefusal_error",
     "NoResponseError": ".no_response_error",
     "OAuthBearerTokenError": ".oauthbearertokenerror",
     "OAuthBearerTokenErrorData": ".oauthbearertokenerror",
-    "OAuthClientManagementRateLimitError": ".oauthclientmanagementratelimiterror",
-    "OAuthClientManagementRateLimitErrorData": ".oauthclientmanagementratelimiterror",
     "OAuthErrorResponse": ".oautherrorresponse",
     "OAuthErrorResponseData": ".oautherrorresponse",
-    "BadRequest": ".oauthtokenop",
-    "BadRequestUnion": ".oauthtokenop",
+    "OauthIntrospectBadRequest": ".oauthintrospectop",
+    "OauthIntrospectBadRequestUnion": ".oauthintrospectop",
+    "OauthRevokeBadRequest": ".oauthrevokeop",
+    "OauthRevokeBadRequestUnion": ".oauthrevokeop",
+    "OauthTokenBadRequest": ".oauthtokenop",
+    "OauthTokenBadRequestUnion": ".oauthtokenop",
+    "OauthTokenInternalServerError": ".oauthtokenop",
+    "OauthTokenInternalServerErrorUnion": ".oauthtokenop",
     "OauthUserInfoInternalServerError": ".oauthuserinfoop",
     "OauthUserInfoInternalServerErrorUnion": ".oauthuserinfoop",
     "PipeshubDefaultError": ".pipeshubdefaulterror",
@@ -173,8 +245,10 @@ _dynamic_imports: dict[str, str] = {
     "StreamRecordErrorResponseData": ".streamrecorderrorresponse",
     "ToggleConnectorConflict": ".toggleconnectorop",
     "ToggleConnectorConflictUnion": ".toggleconnectorop",
-    "UploadAgentConversationChatAttachmentsUnprocessableEntityError": ".uploadagentconversationchatattachmentsop",
-    "UploadAgentConversationChatAttachmentsUnprocessableEntityErrorData": ".uploadagentconversationchatattachmentsop",
+    "ToggleConnectorTooManyRequests": ".toggleconnectorop",
+    "ToggleConnectorTooManyRequestsUnion": ".toggleconnectorop",
+    "UploadRecordsTooManyRequests": ".uploadrecordsop",
+    "UploadRecordsTooManyRequestsUnion": ".uploadrecordsop",
 }
 
 

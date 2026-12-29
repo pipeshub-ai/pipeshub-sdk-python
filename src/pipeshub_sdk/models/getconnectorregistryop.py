@@ -18,11 +18,10 @@ ConnectorRegistryScope = Literal[
     "team",
     "personal",
 ]
-r"""Scope determines visibility and access control for connectors:<br>
-<ul>
-<li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-<li><code>personal</code> - Private to the creating user only</li>
-</ul>
+r"""Scope determines visibility and access control for connectors:
+
+- `team` - Available to all users in the organization (admin-only creation)
+- `personal` - Private to the creating user only
 
 """
 
@@ -40,13 +39,13 @@ class GetConnectorRegistryRequestTypedDict(TypedDict):
 
     """
     is_authenticated: NotRequired[bool]
-    r"""Validated (must be <code>true</code> or <code>false</code>) but
+    r"""Validated (must be `true` or `false`) but
     ignored by this endpoint: it filters nothing. The parameter exists
-    because the query validator is shared with <code>GET /connectors</code>.
+    because the query validator is shared with `GET /connectors`.
 
     """
     is_active: NotRequired[bool]
-    r"""Validated (must be <code>true</code> or <code>false</code>) but
+    r"""Validated (must be `true` or `false`) but
     ignored by this endpoint: it filters nothing.
 
     """
@@ -90,9 +89,9 @@ class GetConnectorRegistryRequest(BaseModel):
         pydantic.Field(alias="isAuthenticated"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Validated (must be <code>true</code> or <code>false</code>) but
+    r"""Validated (must be `true` or `false`) but
     ignored by this endpoint: it filters nothing. The parameter exists
-    because the query validator is shared with <code>GET /connectors</code>.
+    because the query validator is shared with `GET /connectors`.
 
     """
 
@@ -101,7 +100,7 @@ class GetConnectorRegistryRequest(BaseModel):
         pydantic.Field(alias="isActive"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Validated (must be <code>true</code> or <code>false</code>) but
+    r"""Validated (must be `true` or `false`) but
     ignored by this endpoint: it filters nothing.
 
     """

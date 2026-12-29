@@ -68,25 +68,16 @@ class HandleOAuthCallbackRequest(BaseModel):
 
 
 class HandleOAuthCallbackResponseTypedDict(TypedDict):
-    r"""Result of exchanging the code. `success` is false when the provider refused it."""
+    r"""The code was exchanged and the connector is signed in (`success` is true)."""
 
     success: bool
     r"""Whether tokens were stored and the connector is authenticated"""
     redirect_url: NotRequired[str]
     r"""Where the web app would send the user next"""
-    error: NotRequired[str]
-    r"""Only when `success` is `false`. The provider's own code when
-    it was passed in `error`, otherwise one of `invalid_state`,
-    `instance_not_found`, `config_not_found`,
-    `oauth_config_fetch_error`, `invalid_token` or `server_error`.
-
-    """
-    error_message: NotRequired[str]
-    r"""Only when `error` is `server_error`. A readable reason for the failed token exchange."""
 
 
 class HandleOAuthCallbackResponse(BaseModel):
-    r"""Result of exchanging the code. `success` is false when the provider refused it."""
+    r"""The code was exchanged and the connector is signed in (`success` is true)."""
 
     success: bool
     r"""Whether tokens were stored and the connector is authenticated"""
@@ -94,20 +85,9 @@ class HandleOAuthCallbackResponse(BaseModel):
     redirect_url: Annotated[Optional[str], pydantic.Field(alias="redirectUrl")] = None
     r"""Where the web app would send the user next"""
 
-    error: Optional[str] = None
-    r"""Only when `success` is `false`. The provider's own code when
-    it was passed in `error`, otherwise one of `invalid_state`,
-    `instance_not_found`, `config_not_found`,
-    `oauth_config_fetch_error`, `invalid_token` or `server_error`.
-
-    """
-
-    error_message: Annotated[Optional[str], pydantic.Field(alias="errorMessage")] = None
-    r"""Only when `error` is `server_error`. A readable reason for the failed token exchange."""
-
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["redirectUrl", "error", "errorMessage"])
+        optional_fields = set(["redirectUrl"])
         serialized = handler(self)
         m = {}
 

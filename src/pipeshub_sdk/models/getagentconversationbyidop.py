@@ -14,7 +14,14 @@ GetAgentConversationByIDSortBy = Literal[
     "messageType",
     "content",
 ]
-r"""Field to sort messages by"""
+r"""How the page's messages are ordered. `createdAt`, the default,
+keeps the order the messages are stored in, which is the order of
+the conversation. Their timestamps are not compared: in a private
+copy of a shared chat, the stand-in for another person's turn
+carries the time of the copy. `messageType` and `content` sort
+the page by that field.
+
+"""
 
 
 GetAgentConversationByIDMessageType = Literal[
@@ -25,7 +32,7 @@ GetAgentConversationByIDMessageType = Literal[
     "feedback",
     "system",
 ]
-r"""Filter messages by type. An empty value is read as not sent."""
+r"""Has no effect: every message of the page is returned. An empty value is read as not sent."""
 
 
 class GetAgentConversationByIDRequestTypedDict(TypedDict):
@@ -36,28 +43,38 @@ class GetAgentConversationByIDRequestTypedDict(TypedDict):
     limit: NotRequired[int]
     r"""Number of messages per page"""
     sort_by: NotRequired[GetAgentConversationByIDSortBy]
-    r"""Field to sort messages by"""
+    r"""How the page's messages are ordered. `createdAt`, the default,
+    keeps the order the messages are stored in, which is the order of
+    the conversation. Their timestamps are not compared: in a private
+    copy of a shared chat, the stand-in for another person's turn
+    carries the time of the copy. `messageType` and `content` sort
+    the page by that field.
+
+    """
     sort_order: NotRequired[str]
-    r"""Sort direction. `asc` sorts ascending; any other value, including
-    an unrecognised one, is read as `desc` and is not refused.
+    r"""Accepted, and returned in the response's `filters`, where any value
+    other than `asc`, including an unrecognised one, is read as `desc`
+    and is not refused. It does not change the order of the page:
+    `createdAt` keeps the stored order whichever direction is asked
+    for, and `messageType` and `content` sort ascending.
 
     """
     start_date: NotRequired[str]
-    r"""Filter messages created on or after this date, as an ISO 8601 date
+    r"""Has no effect: every message of the page is returned. An ISO 8601 date
     or date-time. The validator accepts any string JavaScript `Date` can
     parse (so also forms like `May 1 2020` or `2999/01/01`); one it
     cannot parse returns HTTP 400. An empty value is read as not sent.
 
     """
     end_date: NotRequired[str]
-    r"""Filter messages created on or before this date, as an ISO 8601 date
+    r"""Has no effect: every message of the page is returned. An ISO 8601 date
     or date-time. The validator accepts any string JavaScript `Date` can
     parse (so also forms like `May 1 2020` or `2999/01/01`); one it
     cannot parse returns HTTP 400. An empty value is read as not sent.
 
     """
     message_type: NotRequired[GetAgentConversationByIDMessageType]
-    r"""Filter messages by type. An empty value is read as not sent."""
+    r"""Has no effect: every message of the page is returned. An empty value is read as not sent."""
 
 
 class GetAgentConversationByIDRequest(BaseModel):
@@ -90,24 +107,37 @@ class GetAgentConversationByIDRequest(BaseModel):
         pydantic.Field(alias="sortBy"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = "createdAt"
-    r"""Field to sort messages by"""
+    r"""How the page's messages are ordered. `createdAt`, the default,
+    keeps the order the messages are stored in, which is the order of
+    the conversation. Their timestamps are not compared: in a private
+    copy of a shared chat, the stand-in for another person's turn
+    carries the time of the copy. `messageType` and `content` sort
+    the page by that field.
+
+    """
 
     sort_order: Annotated[
         Optional[str],
         pydantic.Field(alias="sortOrder"),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = "desc"
-    r"""Sort direction. `asc` sorts ascending; any other value, including
-    an unrecognised one, is read as `desc` and is not refused.
+    r"""Accepted, and returned in the response's `filters`, where any value
+    other than `asc`, including an unrecognised one, is read as `desc`
+    and is not refused. It does not change the order of the page:
+    `createdAt` keeps the stored order whichever direction is asked
+    for, and `messageType` and `content` sort ascending.
 
     """
 
     start_date: Annotated[
         Optional[str],
-        pydantic.Field(alias="startDate"),
+        pydantic.Field(
+            deprecated="warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible.",
+            alias="startDate",
+        ),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Filter messages created on or after this date, as an ISO 8601 date
+    r"""Has no effect: every message of the page is returned. An ISO 8601 date
     or date-time. The validator accepts any string JavaScript `Date` can
     parse (so also forms like `May 1 2020` or `2999/01/01`); one it
     cannot parse returns HTTP 400. An empty value is read as not sent.
@@ -116,10 +146,13 @@ class GetAgentConversationByIDRequest(BaseModel):
 
     end_date: Annotated[
         Optional[str],
-        pydantic.Field(alias="endDate"),
+        pydantic.Field(
+            deprecated="warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible.",
+            alias="endDate",
+        ),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Filter messages created on or before this date, as an ISO 8601 date
+    r"""Has no effect: every message of the page is returned. An ISO 8601 date
     or date-time. The validator accepts any string JavaScript `Date` can
     parse (so also forms like `May 1 2020` or `2999/01/01`); one it
     cannot parse returns HTTP 400. An empty value is read as not sent.
@@ -128,10 +161,13 @@ class GetAgentConversationByIDRequest(BaseModel):
 
     message_type: Annotated[
         Optional[GetAgentConversationByIDMessageType],
-        pydantic.Field(alias="messageType"),
+        pydantic.Field(
+            deprecated="warning: ** DEPRECATED ** - This will be removed in a future release, please migrate away from it as soon as possible.",
+            alias="messageType",
+        ),
         FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
     ] = None
-    r"""Filter messages by type. An empty value is read as not sent."""
+    r"""Has no effect: every message of the page is returned. An empty value is read as not sent."""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):

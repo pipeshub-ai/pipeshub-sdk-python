@@ -1,25 +1,22 @@
 # ExpiryDays
 
-Token lifetime. Defaults to `30` if omitted — a token minted
-without an explicit choice shouldn't default to the longest
-lifetime. `"never"` is stored as a ~100-year expiry (the
-underlying schema field is required and TTL-indexed, so there's
-no literal null option). Any other value, including `null` and the
-string `"30"`, is a `400` validation error.
+Token lifetime in days. Defaults to `30` if omitted. Any other
+value, including `"never"`, `null` and the string `"30"`, is a
+`400` validation error. Tokens created earlier keep the
+expiry they were issued with.
 
 
-
-## Supported Types
-
-### `models.ExpiryDaysEnum`
+## Example Usage
 
 ```python
-value: models.ExpiryDaysEnum = /* values here */
+from pipeshub_sdk.models import ExpiryDays
+value: ExpiryDays = 7
 ```
 
-### `models.ExpiryDaysNever`
 
-```python
-value: models.ExpiryDaysNever = /* values here */
-```
+## Values
 
+- `7`
+- `30`
+- `90`
+- `365`

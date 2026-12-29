@@ -26,6 +26,16 @@ OptionSourceType = Union[
 r"""`dynamic` options come from GET /connectors/{connectorId}/filters/{filterKey}/options"""
 
 
+PathStyle = Union[
+    Literal[
+        "posix",
+        "windows",
+    ],
+    UnrecognizedStr,
+]
+r"""Folder path fields only. `windows` (file shares): `\` and `/` both separate folders and names match whatever their case. `posix` (object stores): names are matched as stored. Absent on other fields."""
+
+
 class ConnectorFilterFieldTypedDict(TypedDict):
     name: NotRequired[str]
     r"""Filter key: the key in `filters.<sync|indexing>.values`"""
@@ -42,6 +52,10 @@ class ConnectorFilterFieldTypedDict(TypedDict):
     option_source_type: NotRequired[OptionSourceType]
     r"""`dynamic` options come from GET /connectors/{connectorId}/filters/{filterKey}/options"""
     options: NotRequired[List[Any]]
+    path_style: NotRequired[PathStyle]
+    r"""Folder path fields only. `windows` (file shares): `\` and `/` both separate folders and names match whatever their case. `posix` (object stores): names are matched as stored. Absent on other fields."""
+    folder_wildcards: NotRequired[bool]
+    r"""Folder path fields only. Present and true when the connector reads `*`, `?` and `**` in folder values. Absent otherwise."""
 
 
 class ConnectorFilterField(BaseModel):
@@ -81,6 +95,14 @@ class ConnectorFilterField(BaseModel):
 
     options: Optional[List[Any]] = None
 
+    path_style: Annotated[Optional[PathStyle], pydantic.Field(alias="pathStyle")] = None
+    r"""Folder path fields only. `windows` (file shares): `\` and `/` both separate folders and names match whatever their case. `posix` (object stores): names are matched as stored. Absent on other fields."""
+
+    folder_wildcards: Annotated[
+        Optional[bool], pydantic.Field(alias="folderWildcards")
+    ] = None
+    r"""Folder path fields only. Present and true when the connector reads `*`, `?` and `**` in folder values. Absent otherwise."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -98,6 +120,8 @@ class ConnectorFilterField(BaseModel):
                 "operators",
                 "optionSourceType",
                 "options",
+                "pathStyle",
+                "folderWildcards",
             ]
         )
         nullable_fields = set(["defaultOperator"])

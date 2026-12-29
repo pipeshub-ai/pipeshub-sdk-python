@@ -59,12 +59,12 @@ class UpdateRecordMultipartRequestBodyTypedDict(TypedDict):
     r"""Request payload. Optional: without one nothing changes."""
 
     record_name: NotRequired[str]
-    r"""New name for the record. Ignored when `file` is sent. Must not contain
+    r"""New name for the record. Without it, a new `file` names the record. Must not contain
     HTML, an inline event handler or a printf-style format specifier.
 
     """
     file: NotRequired[UpdateRecordMultipartFileTypedDict]
-    r"""Replacement file content; at most one file, with the stored file's extension."""
+    r"""Replacement file content; at most one file, not empty, with the stored file's extension."""
 
 
 class UpdateRecordMultipartRequestBody(BaseModel):
@@ -73,7 +73,7 @@ class UpdateRecordMultipartRequestBody(BaseModel):
     record_name: Annotated[
         Optional[str], pydantic.Field(alias="recordName"), FieldMetadata(multipart=True)
     ] = None
-    r"""New name for the record. Ignored when `file` is sent. Must not contain
+    r"""New name for the record. Without it, a new `file` names the record. Must not contain
     HTML, an inline event handler or a printf-style format specifier.
 
     """
@@ -82,7 +82,7 @@ class UpdateRecordMultipartRequestBody(BaseModel):
         Optional[UpdateRecordMultipartFile],
         FieldMetadata(multipart=MultipartFormMetadata(file=True)),
     ] = None
-    r"""Replacement file content; at most one file, with the stored file's extension."""
+    r"""Replacement file content; at most one file, not empty, with the stored file's extension."""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
 from pipeshub_sdk.utils import FieldMetadata, QueryParamMetadata
+import pydantic
 from pydantic import model_serializer
 from typing import Literal, Optional
 from typing_extensions import Annotated, NotRequired, TypedDict
@@ -29,6 +30,8 @@ class ListOAuthAppsRequestTypedDict(TypedDict):
     r"""Filter by status. `revoked` always yields an empty page, because an app only becomes revoked by being deleted and deleted apps are never listed."""
     search: NotRequired[str]
     r"""Search by app name or description (case-insensitive)"""
+    created_by: NotRequired[str]
+    r"""Only apps created by this user (24-character hex id). A member gets an empty page for anyone but themselves."""
 
 
 class ListOAuthAppsRequest(BaseModel):
@@ -60,9 +63,16 @@ class ListOAuthAppsRequest(BaseModel):
     ] = None
     r"""Search by app name or description (case-insensitive)"""
 
+    created_by: Annotated[
+        Optional[str],
+        pydantic.Field(alias="createdBy"),
+        FieldMetadata(query=QueryParamMetadata(style="form", explode=True)),
+    ] = None
+    r"""Only apps created by this user (24-character hex id). A member gets an empty page for anyone but themselves."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["page", "limit", "status", "search"])
+        optional_fields = set(["page", "limit", "status", "search", "createdBy"])
         serialized = handler(self)
         m = {}
 

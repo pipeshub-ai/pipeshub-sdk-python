@@ -1,6 +1,6 @@
 # ConnectorToggleRequestType
 
-'sync' flips data synchronization; 'agent' flips use by agents
+'sync' is data synchronization; 'agent' is use by agents
 
 ## Example Usage
 

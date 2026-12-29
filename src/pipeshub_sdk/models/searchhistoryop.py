@@ -5,7 +5,7 @@ from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
 from pipeshub_sdk.utils import FieldMetadata, QueryParamMetadata
 import pydantic
 from pydantic import model_serializer
-from typing import Literal, Optional
+from typing import Any, Dict, Literal, Optional
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
@@ -226,6 +226,8 @@ class InternalServerErrorErrorTypedDict(TypedDict):
     """
     message: str
     r"""Human-readable description of the failure."""
+    details: NotRequired[Dict[str, Any]]
+    r"""Public, structured context for domain errors (unprefixed `code`). Present in every environment; absent for other errors."""
     request_id: NotRequired[str]
     r"""Identifier for this request, echoed so a bug report can quote it.
     Absent when the request never reached the middleware that assigns one.
@@ -248,6 +250,9 @@ class InternalServerErrorError(BaseModel):
     message: str
     r"""Human-readable description of the failure."""
 
+    details: Optional[Dict[str, Any]] = None
+    r"""Public, structured context for domain errors (unprefixed `code`). Present in every environment; absent for other errors."""
+
     request_id: Annotated[Optional[str], pydantic.Field(alias="requestId")] = None
     r"""Identifier for this request, echoed so a bug report can quote it.
     Absent when the request never reached the middleware that assigns one.
@@ -256,7 +261,7 @@ class InternalServerErrorError(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["requestId"])
+        optional_fields = set(["details", "requestId"])
         serialized = handler(self)
         m = {}
 
@@ -282,6 +287,8 @@ class ForbiddenErrorTypedDict(TypedDict):
     """
     message: str
     r"""Human-readable description of the failure."""
+    details: NotRequired[Dict[str, Any]]
+    r"""Public, structured context for domain errors (unprefixed `code`). Present in every environment; absent for other errors."""
     request_id: NotRequired[str]
     r"""Identifier for this request, echoed so a bug report can quote it.
     Absent when the request never reached the middleware that assigns one.
@@ -302,6 +309,9 @@ class ForbiddenError(BaseModel):
     message: str
     r"""Human-readable description of the failure."""
 
+    details: Optional[Dict[str, Any]] = None
+    r"""Public, structured context for domain errors (unprefixed `code`). Present in every environment; absent for other errors."""
+
     request_id: Annotated[Optional[str], pydantic.Field(alias="requestId")] = None
     r"""Identifier for this request, echoed so a bug report can quote it.
     Absent when the request never reached the middleware that assigns one.
@@ -310,7 +320,7 @@ class ForbiddenError(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["requestId"])
+        optional_fields = set(["details", "requestId"])
         serialized = handler(self)
         m = {}
 
@@ -337,6 +347,8 @@ class UnauthorizedErrorTypedDict(TypedDict):
     """
     message: str
     r"""Human-readable description of the failure."""
+    details: NotRequired[Dict[str, Any]]
+    r"""Public, structured context for domain errors (unprefixed `code`). Present in every environment; absent for other errors."""
     request_id: NotRequired[str]
     r"""Identifier for this request, echoed so a bug report can quote it.
     Absent when the request never reached the middleware that assigns one.
@@ -358,6 +370,9 @@ class UnauthorizedError(BaseModel):
     message: str
     r"""Human-readable description of the failure."""
 
+    details: Optional[Dict[str, Any]] = None
+    r"""Public, structured context for domain errors (unprefixed `code`). Present in every environment; absent for other errors."""
+
     request_id: Annotated[Optional[str], pydantic.Field(alias="requestId")] = None
     r"""Identifier for this request, echoed so a bug report can quote it.
     Absent when the request never reached the middleware that assigns one.
@@ -366,7 +381,7 @@ class UnauthorizedError(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["requestId"])
+        optional_fields = set(["details", "requestId"])
         serialized = handler(self)
         m = {}
 
@@ -394,6 +409,8 @@ class BadRequestErrorTypedDict(TypedDict):
     """
     message: str
     r"""Human-readable description of the failure."""
+    details: NotRequired[Dict[str, Any]]
+    r"""Public, structured context for domain errors (unprefixed `code`). Present in every environment; absent for other errors."""
     request_id: NotRequired[str]
     r"""Identifier for this request, echoed so a bug report can quote it.
     Absent when the request never reached the middleware that assigns one.
@@ -416,6 +433,9 @@ class BadRequestError(BaseModel):
     message: str
     r"""Human-readable description of the failure."""
 
+    details: Optional[Dict[str, Any]] = None
+    r"""Public, structured context for domain errors (unprefixed `code`). Present in every environment; absent for other errors."""
+
     request_id: Annotated[Optional[str], pydantic.Field(alias="requestId")] = None
     r"""Identifier for this request, echoed so a bug report can quote it.
     Absent when the request never reached the middleware that assigns one.
@@ -424,7 +444,7 @@ class BadRequestError(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["requestId"])
+        optional_fields = set(["details", "requestId"])
         serialized = handler(self)
         m = {}
 

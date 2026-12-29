@@ -1,6 +1,6 @@
 # GetAgentConversationByIDMessageType
 
-Filter messages by type. An empty value is read as not sent.
+Has no effect: every message of the page is returned. An empty value is read as not sent.
 
 ## Example Usage
 

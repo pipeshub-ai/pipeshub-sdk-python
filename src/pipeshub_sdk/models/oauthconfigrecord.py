@@ -22,6 +22,8 @@ class OAuthConfigRecordTypedDict(TypedDict):
 
     """
 
+    personal: NotRequired[bool]
+    r"""Present, and `true`, on the caller's own app, which only they can see, link and sign in with. Such an app never comes with `config`."""
     id: NotRequired[str]
     r"""OAuth app ID: the `oauthConfigId` to link a connector to"""
     oauth_instance_name: NotRequired[str]
@@ -81,6 +83,9 @@ class OAuthConfigRecord(BaseModel):
     configuration created under a type that is not in the registry has none of them.
 
     """
+
+    personal: Optional[bool] = None
+    r"""Present, and `true`, on the caller's own app, which only they can see, link and sign in with. Such an app never comes with `config`."""
 
     id: Annotated[Optional[str], pydantic.Field(alias="_id")] = None
     r"""OAuth app ID: the `oauthConfigId` to link a connector to"""
@@ -177,6 +182,7 @@ class OAuthConfigRecord(BaseModel):
     def serialize_model(self, handler):
         optional_fields = set(
             [
+                "personal",
                 "_id",
                 "oauthInstanceName",
                 "connectorType",

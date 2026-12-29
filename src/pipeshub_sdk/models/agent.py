@@ -19,7 +19,7 @@ from typing import List, Literal, Optional, Union
 from typing_extensions import Annotated, NotRequired, TypeAliasType, TypedDict
 
 
-AgentModelDefaultReasoningEffort = Union[
+ModelDefaultReasoningEffort = Union[
     Literal[
         "none",
         "low",
@@ -32,7 +32,7 @@ AgentModelDefaultReasoningEffort = Union[
 r"""The model's own reasoning effort, read from its stored configuration. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`. Omitted when nothing valid is stored; `none` is a legacy value that runs as `low`."""
 
 
-class Model1TypedDict(TypedDict):
+class ModelTypedDict(TypedDict):
     model_key: NotRequired[str]
     model_name: NotRequired[str]
     provider: NotRequired[str]
@@ -45,11 +45,11 @@ class Model1TypedDict(TypedDict):
 
     """
     model_friendly_name: NotRequired[str]
-    default_reasoning_effort: NotRequired[AgentModelDefaultReasoningEffort]
+    default_reasoning_effort: NotRequired[ModelDefaultReasoningEffort]
     r"""The model's own reasoning effort, read from its stored configuration. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`. Omitted when nothing valid is stored; `none` is a legacy value that runs as `low`."""
 
 
-class Model1(BaseModel):
+class Model(BaseModel):
     model_key: Annotated[Optional[str], pydantic.Field(alias="modelKey")] = None
 
     model_name: Annotated[Optional[str], pydantic.Field(alias="modelName")] = None
@@ -75,7 +75,7 @@ class Model1(BaseModel):
     ] = None
 
     default_reasoning_effort: Annotated[
-        Optional[AgentModelDefaultReasoningEffort],
+        Optional[ModelDefaultReasoningEffort],
         pydantic.Field(alias="defaultReasoningEffort"),
     ] = None
     r"""The model's own reasoning effort, read from its stored configuration. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`. Omitted when nothing valid is stored; `none` is a legacy value that runs as `low`."""
@@ -109,10 +109,10 @@ class Model1(BaseModel):
         return m
 
 
-Model2TypedDict = TypeAliasType("Model2TypedDict", Union[Model1TypedDict, str])
+ModelUnionTypedDict = TypeAliasType("ModelUnionTypedDict", Union[ModelTypedDict, str])
 
 
-Model2 = TypeAliasType("Model2", Union[Model1, str])
+ModelUnion = TypeAliasType("ModelUnion", Union[Model, str])
 
 
 class AgentWebSearchTypedDict(TypedDict):
@@ -166,6 +166,28 @@ AgentDefaultReasoningEffort = Union[
 r"""Agent-level reasoning effort used when a chat request omits its own. Null when unset."""
 
 
+class VersioningTypedDict(TypedDict):
+    r"""The agent's published versions (OWD-14); the agent itself is the draft"""
+
+    latest_version: int
+    r"""The version chats run"""
+    latest_digest: str
+    unpublished_changes: bool
+    r"""The draft differs from the latest version"""
+
+
+class Versioning(BaseModel):
+    r"""The agent's published versions (OWD-14); the agent itself is the draft"""
+
+    latest_version: Annotated[int, pydantic.Field(alias="latestVersion")]
+    r"""The version chats run"""
+
+    latest_digest: Annotated[str, pydantic.Field(alias="latestDigest")]
+
+    unpublished_changes: Annotated[bool, pydantic.Field(alias="unpublishedChanges")]
+    r"""The draft differs from the latest version"""
+
+
 class AgentTypedDict(TypedDict):
     r"""Detailed agent projection returned by agent detail-style endpoints such
     as `GET /agents/{agentKey}`.
@@ -180,7 +202,7 @@ class AgentTypedDict(TypedDict):
     r"""Display name of the agent"""
     created_by: str
     r"""MongoDB user ID of the agent creator"""
-    models: List[Model2TypedDict]
+    models: List[ModelUnionTypedDict]
     r"""Configured model entries for this agent.
 
     """
@@ -231,6 +253,8 @@ class AgentTypedDict(TypedDict):
     r"""What this agent is designed to do"""
     system_prompt: NotRequired[str]
     r"""System instructions that define agent behavior"""
+    org_id: NotRequired[str]
+    r"""ID of the organization the agent belongs to."""
     start_message: NotRequired[str]
     r"""Initial greeting shown when a conversation with this agent starts"""
     instructions: NotRequired[Nullable[str]]
@@ -266,6 +290,8 @@ class AgentTypedDict(TypedDict):
     service-account agent.
 
     """
+    versioning: NotRequired[VersioningTypedDict]
+    r"""The agent's published versions (OWD-14); the agent itself is the draft"""
 
 
 class Agent(BaseModel):
@@ -286,7 +312,7 @@ class Agent(BaseModel):
     created_by: Annotated[str, pydantic.Field(alias="createdBy")]
     r"""MongoDB user ID of the agent creator"""
 
-    models: List[Model2]
+    models: List[ModelUnion]
     r"""Configured model entries for this agent.
 
     """
@@ -358,6 +384,9 @@ class Agent(BaseModel):
     system_prompt: Annotated[Optional[str], pydantic.Field(alias="systemPrompt")] = None
     r"""System instructions that define agent behavior"""
 
+    org_id: Annotated[Optional[str], pydantic.Field(alias="orgId")] = None
+    r"""ID of the organization the agent belongs to."""
+
     start_message: Annotated[Optional[str], pydantic.Field(alias="startMessage")] = None
     r"""Initial greeting shown when a conversation with this agent starts"""
 
@@ -417,6 +446,9 @@ class Agent(BaseModel):
 
     """
 
+    versioning: Optional[Versioning] = None
+    r"""The agent's published versions (OWD-14); the agent itself is the draft"""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -424,6 +456,7 @@ class Agent(BaseModel):
                 "_rev",
                 "description",
                 "systemPrompt",
+                "orgId",
                 "startMessage",
                 "instructions",
                 "usesOrgDefault",
@@ -433,6 +466,7 @@ class Agent(BaseModel):
                 "sendUserContext",
                 "updatedBy",
                 "serviceAccountUserId",
+                "versioning",
             ]
         )
         nullable_fields = set(
@@ -467,11 +501,15 @@ class Agent(BaseModel):
 
 
 try:
-    Model1.model_rebuild()
+    Model.model_rebuild()
 except NameError:
     pass
 try:
     AgentWebSearch.model_rebuild()
+except NameError:
+    pass
+try:
+    Versioning.model_rebuild()
 except NameError:
     pass
 try:

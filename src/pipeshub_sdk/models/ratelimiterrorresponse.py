@@ -10,32 +10,33 @@ from pipeshub_sdk.types import (
 )
 import pydantic
 from pydantic import model_serializer
-from typing import Optional
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
 class RateLimitErrorResponseErrorTypedDict(TypedDict):
-    code: NotRequired[str]
-    r"""Error code."""
-    message: NotRequired[str]
+    code: str
+    r"""Always `HTTP_TOO_MANY_REQUESTS`."""
+    message: str
+    r"""Names the limit that was reached."""
     retry_after: NotRequired[Nullable[int]]
-    r"""Suggested seconds to wait before retrying."""
+    r"""Seconds to wait before retrying, the same value as the `Retry-After` header (which CORS does not expose to a browser on another origin); null when the limiter sent no header."""
 
 
 class RateLimitErrorResponseError(BaseModel):
-    code: Optional[str] = None
-    r"""Error code."""
+    code: str
+    r"""Always `HTTP_TOO_MANY_REQUESTS`."""
 
-    message: Optional[str] = None
+    message: str
+    r"""Names the limit that was reached."""
 
     retry_after: Annotated[
         OptionalNullable[int], pydantic.Field(alias="retryAfter")
     ] = UNSET
-    r"""Suggested seconds to wait before retrying."""
+    r"""Seconds to wait before retrying, the same value as the `Retry-After` header (which CORS does not expose to a browser on another origin); null when the limiter sent no header."""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["code", "message", "retryAfter"])
+        optional_fields = set(["retryAfter"])
         nullable_fields = set(["retryAfter"])
         serialized = handler(self)
         m = {}

@@ -4,13 +4,46 @@ from __future__ import annotations
 from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
 import pydantic
 from pydantic import model_serializer
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from typing_extensions import Annotated, NotRequired, TypedDict
+
+
+class FieldErrorTypedDict(TypedDict):
+    field: str
+    r"""Request body property, dot-separated when nested (`name`, `settings.url`)"""
+    message: str
+    code: NotRequired[str]
+
+
+class FieldError(BaseModel):
+    field: str
+    r"""Request body property, dot-separated when nested (`name`, `settings.url`)"""
+
+    message: str
+
+    code: Optional[str] = None
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["code"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+
+            if val != UNSET_SENTINEL:
+                if val is not None or k not in optional_fields:
+                    m[k] = val
+
+        return m
 
 
 class ErrorResponseErrorTypedDict(TypedDict):
     code: str
-    r"""Machine-readable error code. For application errors it takes the form `HTTP_<VARIANT>`
+    r"""Machine-readable error code. For application errors it takes the form `HTTP_<VARIANT>`.
+    Domain errors carry their own unprefixed code (for example `CONVERSATION_BUSY`).
     For unhandled runtime errors (e.g. database unavailable) it is `INTERNAL_ERROR`.
 
     """
@@ -21,13 +54,42 @@ class ErrorResponseErrorTypedDict(TypedDict):
     Absent when the request never reached the middleware that assigns one.
 
     """
+    reason_code: NotRequired[str]
+    r"""The machine code of the refusal, relayed as another PipesHub service sent it (for example
+    the MCP hub's `mcp_manifest_stale`, `discovery_failed` or `runner_egress_invalid`) or set by
+    this service (`owner_handover_no_admin`; an agent run's `HTTP_AGENT_HARNESS_QUOTA_EXCEEDED`
+    names its quota: `active_runs_user`, `active_runs_org`, `admission_rate_user` or
+    `admission_rate_org`). Present only for such a refusal; `code` still names the HTTP class.
+
+    """
+    reason: NotRequired[str]
+    r"""The reason another service gave in words (for a failed AI-model check, the provider's or gateway's own
+    message), already masked where it was made. Present only for a refusal, a provider failure or a timeout that carries one; capped
+    at 300 characters.
+
+    """
+    field_errors: NotRequired[List[FieldErrorTypedDict]]
+    r"""Which request fields a client error (4xx) is about, so a form can mark the field.
+    Present for validation failures and for conflicts tied to one field (for example a
+    group name that is already taken); absent otherwise. At most one entry per field,
+    in the wording of `message`.
+
+    """
+    details: NotRequired[Dict[str, Any]]
+    r"""Public, structured context for a domain error (for example the run that holds a
+    conversation), or, for a 4xx relayed from another PipesHub service, the other fields of
+    that service's refusal (for example a skill edit conflict's `currentUpdatedAt`, or a
+    connector's `blockers`). Present in every environment, only for those; absent otherwise.
+
+    """
     metadata: NotRequired[Dict[str, Any]]
     r"""Additional context (only present in development environments)"""
 
 
 class ErrorResponseError(BaseModel):
     code: str
-    r"""Machine-readable error code. For application errors it takes the form `HTTP_<VARIANT>`
+    r"""Machine-readable error code. For application errors it takes the form `HTTP_<VARIANT>`.
+    Domain errors carry their own unprefixed code (for example `CONVERSATION_BUSY`).
     For unhandled runtime errors (e.g. database unavailable) it is `INTERNAL_ERROR`.
 
     """
@@ -41,12 +103,48 @@ class ErrorResponseError(BaseModel):
 
     """
 
+    reason_code: Annotated[Optional[str], pydantic.Field(alias="reasonCode")] = None
+    r"""The machine code of the refusal, relayed as another PipesHub service sent it (for example
+    the MCP hub's `mcp_manifest_stale`, `discovery_failed` or `runner_egress_invalid`) or set by
+    this service (`owner_handover_no_admin`; an agent run's `HTTP_AGENT_HARNESS_QUOTA_EXCEEDED`
+    names its quota: `active_runs_user`, `active_runs_org`, `admission_rate_user` or
+    `admission_rate_org`). Present only for such a refusal; `code` still names the HTTP class.
+
+    """
+
+    reason: Optional[str] = None
+    r"""The reason another service gave in words (for a failed AI-model check, the provider's or gateway's own
+    message), already masked where it was made. Present only for a refusal, a provider failure or a timeout that carries one; capped
+    at 300 characters.
+
+    """
+
+    field_errors: Annotated[
+        Optional[List[FieldError]], pydantic.Field(alias="fieldErrors")
+    ] = None
+    r"""Which request fields a client error (4xx) is about, so a form can mark the field.
+    Present for validation failures and for conflicts tied to one field (for example a
+    group name that is already taken); absent otherwise. At most one entry per field,
+    in the wording of `message`.
+
+    """
+
+    details: Optional[Dict[str, Any]] = None
+    r"""Public, structured context for a domain error (for example the run that holds a
+    conversation), or, for a 4xx relayed from another PipesHub service, the other fields of
+    that service's refusal (for example a skill edit conflict's `currentUpdatedAt`, or a
+    connector's `blockers`). Present in every environment, only for those; absent otherwise.
+
+    """
+
     metadata: Optional[Dict[str, Any]] = None
     r"""Additional context (only present in development environments)"""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["requestId", "metadata"])
+        optional_fields = set(
+            ["requestId", "reasonCode", "reason", "fieldErrors", "details", "metadata"]
+        )
         serialized = handler(self)
         m = {}
 

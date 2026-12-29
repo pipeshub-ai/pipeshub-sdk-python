@@ -13,6 +13,7 @@ ConnectorAuthType = Union[
         "BEARER_TOKEN",
         "BASIC_AUTH",
         "ACCESS_KEY",
+        "KEY_PAIR",
         "IAM_ROLE",
         "ACCOUNT_KEY",
         "CONNECTION_STRING",

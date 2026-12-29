@@ -4,8 +4,8 @@ from __future__ import annotations
 from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
 from pipeshub_sdk.utils import FieldMetadata
 from pydantic import model_serializer
-from typing import Literal, Optional
-from typing_extensions import Annotated, NotRequired, TypedDict
+from typing import List, Literal, Optional, Union
+from typing_extensions import Annotated, NotRequired, TypeAliasType, TypedDict
 
 
 GrantType = Literal[
@@ -14,6 +14,8 @@ GrantType = Literal[
     "refresh_token",
     "urn:ietf:params:oauth:grant-type:device_code",
     "urn:ietf:params:oauth:grant-type:token-exchange",
+    "urn:workos:agent-auth:grant-type:claim",
+    "urn:ietf:params:oauth:grant-type:jwt-bearer",
 ]
 r"""OAuth grant type:
 - `authorization_code`: Exchange auth code for tokens
@@ -26,6 +28,32 @@ delegation (RFC 8693). Exchanges a service token for a
 short-lived token that acts as one named person. Enterprise
 edition; kept in this enum because the request shape is the same
 wherever the grant is offered.
+- `urn:workos:agent-auth:grant-type:claim`: An agent registered with
+`POST /agent/identity` polls for the token its user approves. Sends
+`claim_token` and no `client_id`. Offered when device login is.
+- `urn:ietf:params:oauth:grant-type:jwt-bearer`: An agent exchanges the
+`identity_assertion` it was given for a fresh access token (RFC 7523).
+Sends `assertion` and no `client_id`. Offered when device login is.
+
+"""
+
+
+ResourceTypedDict = TypeAliasType("ResourceTypedDict", Union[str, List[str]])
+r"""RFC 8707 resource indicator (authorization_code and refresh_token grants). This
+instance's `/mcp` URL gets an access token whose `aud` is that URL, which `/mcp`
+accepts; any other value is `400 invalid_target`. An authorization_code request
+without it gets a token with no audience, as before. A refresh without it keeps the
+audience of the refresh token; naming another resource is `400 invalid_target`.
+
+"""
+
+
+Resource = TypeAliasType("Resource", Union[str, List[str]])
+r"""RFC 8707 resource indicator (authorization_code and refresh_token grants). This
+instance's `/mcp` URL gets an access token whose `aud` is that URL, which `/mcp`
+accepts; any other value is `400 invalid_target`. An authorization_code request
+without it gets a token with no audience, as before. A refresh without it keeps the
+audience of the refresh token; naming another resource is `400 invalid_target`.
 
 """
 
@@ -48,8 +76,18 @@ class OAuthTokenRequestTypedDict(TypedDict):
     short-lived token that acts as one named person. Enterprise
     edition; kept in this enum because the request shape is the same
     wherever the grant is offered.
+    - `urn:workos:agent-auth:grant-type:claim`: An agent registered with
+    `POST /agent/identity` polls for the token its user approves. Sends
+    `claim_token` and no `client_id`. Offered when device login is.
+    - `urn:ietf:params:oauth:grant-type:jwt-bearer`: An agent exchanges the
+    `identity_assertion` it was given for a fresh access token (RFC 7523).
+    Sends `assertion` and no `client_id`. Offered when device login is.
 
     """
+    claim_token: NotRequired[str]
+    r"""The `claim_token` from `POST /agent/identity` (claim grant only)"""
+    assertion: NotRequired[str]
+    r"""The `identity_assertion` a claim grant returned (jwt-bearer grant only)"""
     code: NotRequired[str]
     r"""Authorization code (required for authorization_code grant)"""
     redirect_uri: NotRequired[str]
@@ -63,6 +101,20 @@ class OAuthTokenRequestTypedDict(TypedDict):
     r"""Client ID (can also be sent via Basic auth header, which then takes precedence)"""
     client_secret: NotRequired[str]
     r"""Client secret (can also be sent via Basic auth header)"""
+    client_assertion_type: NotRequired[str]
+    r"""`urn:ietf:params:oauth:client-assertion-type:jwt-bearer` when the client authenticates
+    with `client_assertion` (`private_key_jwt`, RFC 7523 Section 2.2)
+
+    """
+    client_assertion: NotRequired[str]
+    r"""A JWT the client signs with a key from its metadata document's `jwks_uri` or `jwks`
+    (`private_key_jwt`). Required, with `client_assertion_type`, on the authorization_code and
+    refresh_token grants of a client whose `client_id` is a metadata document URL declaring
+    `token_endpoint_auth_method: private_key_jwt`. `iss` and `sub` must be the `client_id`,
+    `aud` the token endpoint URL or the issuer, `exp` at most one hour after `iat` (or from
+    now), and `jti` unique. When `client_id` is left out it is read from `sub`.
+
+    """
     refresh_token: NotRequired[str]
     r"""Refresh token (required for refresh_token grant)"""
     scope: NotRequired[str]
@@ -70,6 +122,14 @@ class OAuthTokenRequestTypedDict(TypedDict):
     code_verifier: NotRequired[str]
     r"""PKCE code verifier (RFC 7636). Required if code_challenge was used.
     Must be 43-128 characters from [A-Za-z0-9-._~]
+
+    """
+    resource: NotRequired[ResourceTypedDict]
+    r"""RFC 8707 resource indicator (authorization_code and refresh_token grants). This
+    instance's `/mcp` URL gets an access token whose `aud` is that URL, which `/mcp`
+    accepts; any other value is `400 invalid_target`. An authorization_code request
+    without it gets a token with no audience, as before. A refresh without it keeps the
+    audience of the refresh token; naming another resource is `400 invalid_target`.
 
     """
     subject_token: NotRequired[str]
@@ -110,8 +170,20 @@ class OAuthTokenRequest(BaseModel):
     short-lived token that acts as one named person. Enterprise
     edition; kept in this enum because the request shape is the same
     wherever the grant is offered.
+    - `urn:workos:agent-auth:grant-type:claim`: An agent registered with
+    `POST /agent/identity` polls for the token its user approves. Sends
+    `claim_token` and no `client_id`. Offered when device login is.
+    - `urn:ietf:params:oauth:grant-type:jwt-bearer`: An agent exchanges the
+    `identity_assertion` it was given for a fresh access token (RFC 7523).
+    Sends `assertion` and no `client_id`. Offered when device login is.
 
     """
+
+    claim_token: Annotated[Optional[str], FieldMetadata(form=True)] = None
+    r"""The `claim_token` from `POST /agent/identity` (claim grant only)"""
+
+    assertion: Annotated[Optional[str], FieldMetadata(form=True)] = None
+    r"""The `identity_assertion` a claim grant returned (jwt-bearer grant only)"""
 
     code: Annotated[Optional[str], FieldMetadata(form=True)] = None
     r"""Authorization code (required for authorization_code grant)"""
@@ -131,6 +203,22 @@ class OAuthTokenRequest(BaseModel):
     client_secret: Annotated[Optional[str], FieldMetadata(form=True)] = None
     r"""Client secret (can also be sent via Basic auth header)"""
 
+    client_assertion_type: Annotated[Optional[str], FieldMetadata(form=True)] = None
+    r"""`urn:ietf:params:oauth:client-assertion-type:jwt-bearer` when the client authenticates
+    with `client_assertion` (`private_key_jwt`, RFC 7523 Section 2.2)
+
+    """
+
+    client_assertion: Annotated[Optional[str], FieldMetadata(form=True)] = None
+    r"""A JWT the client signs with a key from its metadata document's `jwks_uri` or `jwks`
+    (`private_key_jwt`). Required, with `client_assertion_type`, on the authorization_code and
+    refresh_token grants of a client whose `client_id` is a metadata document URL declaring
+    `token_endpoint_auth_method: private_key_jwt`. `iss` and `sub` must be the `client_id`,
+    `aud` the token endpoint URL or the issuer, `exp` at most one hour after `iat` (or from
+    now), and `jti` unique. When `client_id` is left out it is read from `sub`.
+
+    """
+
     refresh_token: Annotated[Optional[str], FieldMetadata(form=True)] = None
     r"""Refresh token (required for refresh_token grant)"""
 
@@ -140,6 +228,15 @@ class OAuthTokenRequest(BaseModel):
     code_verifier: Annotated[Optional[str], FieldMetadata(form=True)] = None
     r"""PKCE code verifier (RFC 7636). Required if code_challenge was used.
     Must be 43-128 characters from [A-Za-z0-9-._~]
+
+    """
+
+    resource: Annotated[Optional[Resource], FieldMetadata(form=True)] = None
+    r"""RFC 8707 resource indicator (authorization_code and refresh_token grants). This
+    instance's `/mcp` URL gets an access token whose `aud` is that URL, which `/mcp`
+    accepts; any other value is `400 invalid_target`. An authorization_code request
+    without it gets a token with no audience, as before. A refresh without it keeps the
+    audience of the refresh token; naming another resource is `400 invalid_target`.
 
     """
 
@@ -168,14 +265,19 @@ class OAuthTokenRequest(BaseModel):
     def serialize_model(self, handler):
         optional_fields = set(
             [
+                "claim_token",
+                "assertion",
                 "code",
                 "redirect_uri",
                 "device_code",
                 "client_id",
                 "client_secret",
+                "client_assertion_type",
+                "client_assertion",
                 "refresh_token",
                 "scope",
                 "code_verifier",
+                "resource",
                 "subject_token",
                 "subject_token_type",
                 "requested_subject",

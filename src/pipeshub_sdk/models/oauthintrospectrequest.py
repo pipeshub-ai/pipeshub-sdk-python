@@ -23,14 +23,15 @@ class OAuthIntrospectRequestTypedDict(TypedDict):
 
     token: str
     r"""The token to introspect"""
-    client_id: str
-    r"""Client ID"""
     token_type_hint: NotRequired[OAuthIntrospectRequestTokenTypeHint]
     r"""Hint about token type"""
+    client_id: NotRequired[str]
+    r"""Client ID. Required here or in the `Authorization: Basic` header (missing in both - `401 invalid_client`).
+
+    """
     client_secret: NotRequired[str]
-    r"""Client secret. Not checked by the validator, but client authentication cannot succeed
-    without it: when it is missing the route answers `{active: false}` even for a live token, for public and confidential clients
-    alike. A wrong secret is `401 invalid_client`.
+    r"""Client secret, here or in the `Authorization: Basic` header. Required for a confidential client
+    (missing or wrong - `401 invalid_client`); a public client sends only `client_id`.
 
     """
 
@@ -44,24 +45,25 @@ class OAuthIntrospectRequest(BaseModel):
     token: Annotated[str, FieldMetadata(form=True)]
     r"""The token to introspect"""
 
-    client_id: Annotated[str, FieldMetadata(form=True)]
-    r"""Client ID"""
-
     token_type_hint: Annotated[
         Optional[OAuthIntrospectRequestTokenTypeHint], FieldMetadata(form=True)
     ] = None
     r"""Hint about token type"""
 
+    client_id: Annotated[Optional[str], FieldMetadata(form=True)] = None
+    r"""Client ID. Required here or in the `Authorization: Basic` header (missing in both - `401 invalid_client`).
+
+    """
+
     client_secret: Annotated[Optional[str], FieldMetadata(form=True)] = None
-    r"""Client secret. Not checked by the validator, but client authentication cannot succeed
-    without it: when it is missing the route answers `{active: false}` even for a live token, for public and confidential clients
-    alike. A wrong secret is `401 invalid_client`.
+    r"""Client secret, here or in the `Authorization: Basic` header. Required for a confidential client
+    (missing or wrong - `401 invalid_client`); a public client sends only `client_id`.
 
     """
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["token_type_hint", "client_secret"])
+        optional_fields = set(["token_type_hint", "client_id", "client_secret"])
         serialized = handler(self)
         m = {}
 

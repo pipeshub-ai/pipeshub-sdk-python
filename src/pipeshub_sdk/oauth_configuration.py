@@ -25,9 +25,11 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.GetOAuthRegistryResponse:
         r"""List OAuth-capable connector types
 
-        List the connector and toolset types that support OAuth, from the OAuth registry.<br><br>
+        List the connector and toolset types that support OAuth, from the OAuth registry.
+
         Each entry carries the provider URLs, the scopes requested, and the `authFields`
-        to collect when creating an OAuth configuration for that type.<br><br>
+        to collect when creating an OAuth configuration for that type.
+
         Any authenticated user can call this; it is not limited to admins.
 
 
@@ -106,7 +108,7 @@ class OAuthConfiguration(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -135,9 +137,11 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.GetOAuthRegistryResponse:
         r"""List OAuth-capable connector types
 
-        List the connector and toolset types that support OAuth, from the OAuth registry.<br><br>
+        List the connector and toolset types that support OAuth, from the OAuth registry.
+
         Each entry carries the provider URLs, the scopes requested, and the `authFields`
-        to collect when creating an OAuth configuration for that type.<br><br>
+        to collect when creating an OAuth configuration for that type.
+
         Any authenticated user can call this; it is not limited to admins.
 
 
@@ -216,7 +220,7 @@ class OAuthConfiguration(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -246,7 +250,8 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.GetOAuthConnectorTypeResponse:
         r"""Get OAuth connector type details
 
-        Get the OAuth registry entry of one connector or toolset type.<br><br>
+        Get the OAuth registry entry of one connector or toolset type.
+
         `connectorType` is the registered name and is case-sensitive (e.g. `Confluence`).
 
 
@@ -331,7 +336,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -361,7 +366,8 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.GetOAuthConnectorTypeResponse:
         r"""Get OAuth connector type details
 
-        Get the OAuth registry entry of one connector or toolset type.<br><br>
+        Get the OAuth registry entry of one connector or toolset type.
+
         `connectorType` is the registered name and is case-sensitive (e.g. `Confluence`).
 
 
@@ -446,7 +452,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -475,10 +481,11 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.ListOAuthConfigsResponse:
         r"""List OAuth configurations
 
-        List the saved OAuth apps of every connector type in the organization.<br><br>
+        List the saved OAuth apps of every connector type in the organization.
+
         Every caller, admin or not, gets the same essential fields (ID, name, connector type, app
         metadata, timestamps). Credentials are never included; an admin reads them per app with
-        <code>GET /oauth/{connectorType}/{configId}</code>.
+        `GET /oauth/{connectorType}/{configId}`.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -585,10 +592,11 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.ListOAuthConfigsResponse:
         r"""List OAuth configurations
 
-        List the saved OAuth apps of every connector type in the organization.<br><br>
+        List the saved OAuth apps of every connector type in the organization.
+
         Every caller, admin or not, gets the same essential fields (ID, name, connector type, app
         metadata, timestamps). Credentials are never included; an admin reads them per app with
-        <code>GET /oauth/{connectorType}/{configId}</code>.
+        `GET /oauth/{connectorType}/{configId}`.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -698,12 +706,17 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.ListOAuthConfigsByTypeResponse:
         r"""List OAuth configs for connector type
 
-        List the organization's OAuth configurations for one connector type.<br><br>
-        <b>What comes back depends on the caller:</b><br>
-        <ul>
-        <li>An admin gets each stored record in full, including `config` with the client secret in clear text</li>
-        <li>Any other caller gets only the credential-free fields</li>
-        </ul>
+        List the organization's OAuth configurations for one connector type.
+
+        **What comes back depends on the caller:**
+
+        - An admin gets each organization app's stored record in full, including `config`. The client secret is masked (`••••••••`) unless the server sets `HIDE_SECRET_CONFIG=false` or the request passes `reveal=true`
+        - Any other caller gets only the credential-free fields
+        - The caller's own apps (created for their personal connectors) are listed with `personal: true` and never with `config`
+
+        Other people's own apps are never listed, to anyone, admins included, and never counted in
+        `pagination`. With `scope=team` the caller's own apps are left out too, since they link only
+        to personal connectors.
         A connector type with no configurations, or one that does not exist, yields an empty list.
 
 
@@ -715,8 +728,9 @@ class OAuthConfiguration(BaseSDK):
         :param limit:
         :param search: Space-separated terms; every term must appear in the name, connector type, group, description or categories
         :param reveal: Set to `true` to receive stored secrets instead of placeholders. Honoured only for an
-            admin's own configuration where the deployment allows it (see `GET
-            /configurationManager/secretReveal`); ignored for OAuth-app tokens and any other value.
+            admin's own configuration or, on a personal instance, for its owner, where the
+            deployment allows it (see `GET /configurationManager/secretReveal`); ignored for
+            personal access tokens, OAuth-app tokens and any other value.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -795,7 +809,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -827,12 +841,17 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.ListOAuthConfigsByTypeResponse:
         r"""List OAuth configs for connector type
 
-        List the organization's OAuth configurations for one connector type.<br><br>
-        <b>What comes back depends on the caller:</b><br>
-        <ul>
-        <li>An admin gets each stored record in full, including `config` with the client secret in clear text</li>
-        <li>Any other caller gets only the credential-free fields</li>
-        </ul>
+        List the organization's OAuth configurations for one connector type.
+
+        **What comes back depends on the caller:**
+
+        - An admin gets each organization app's stored record in full, including `config`. The client secret is masked (`••••••••`) unless the server sets `HIDE_SECRET_CONFIG=false` or the request passes `reveal=true`
+        - Any other caller gets only the credential-free fields
+        - The caller's own apps (created for their personal connectors) are listed with `personal: true` and never with `config`
+
+        Other people's own apps are never listed, to anyone, admins included, and never counted in
+        `pagination`. With `scope=team` the caller's own apps are left out too, since they link only
+        to personal connectors.
         A connector type with no configurations, or one that does not exist, yields an empty list.
 
 
@@ -844,8 +863,9 @@ class OAuthConfiguration(BaseSDK):
         :param limit:
         :param search: Space-separated terms; every term must appear in the name, connector type, group, description or categories
         :param reveal: Set to `true` to receive stored secrets instead of placeholders. Honoured only for an
-            admin's own configuration where the deployment allows it (see `GET
-            /configurationManager/secretReveal`); ignored for OAuth-app tokens and any other value.
+            admin's own configuration or, on a personal instance, for its owner, where the
+            deployment allows it (see `GET /configurationManager/secretReveal`); ignored for
+            personal access tokens, OAuth-app tokens and any other value.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -924,7 +944,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -957,26 +977,37 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.CreateOAuthConfigResponse:
         r"""Create OAuth configuration
 
-        Create a new OAuth configuration for a connector type.<br><br>
-        <b>Admin Only:</b><br>
+        Create a new OAuth configuration for a connector type.
+
+        **Admin Only:**
+
         Only admins can create OAuth configurations. These provide the
-        OAuth credentials needed for users to authenticate connectors.<br><br>
-        <b>Use Case:</b><br>
+        OAuth credentials needed for users to authenticate connectors.
+
+        **Use Case:**
+
         Before users can create Google Drive connectors with OAuth,
         an admin must create an OAuth configuration with the Google
-        OAuth client ID and secret.<br><br>
+        OAuth client ID and secret.
+
         The response carries the credential-free view of the new configuration; the
-        credentials are never echoed back. Success is reported as `200`, not `201`.<br><br>
-        <b>The connector type is not checked.</b> `connectorType` is not compared with the OAuth
+        credentials are never echoed back. Success is reported as `200`, not `201`.
+
+        **The connector type is not checked.** `connectorType` is not compared with the OAuth
         registry, so a misspelled or wrongly-cased name (`confluence` for `Confluence`) does not
         fail: the configuration is stored under that name with the default icon and an empty
         group, description and category list. It is then returned by
         `GET /oauth/{connectorType}` for that same name but never by `GET /oauth`, which only
-        walks the registered types.<br><br>
+        walks the registered types.
+
         Body fields other than `oauthInstanceName`, `config` and `baseUrl` are ignored.
 
+        **Interactive session only:**
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+        OAuth access tokens and personal access tokens are refused with `403`.
+
+
+        If set, this operation will use `bearer_auth` from the global security.
 
         :param connector_type:
         :param oauth_instance_name: Display name for this OAuth configuration (e.g., 'Production Google OAuth'). Must be unique for the connector type within the organization. Leading and trailing whitespace is removed before validation, so a name of only whitespace is refused as empty.
@@ -1031,7 +1062,7 @@ class OAuthConfiguration(BaseSDK):
                 request.body, False, False, "json", models.CreateOAuthConfigRequest
             ),
             allow_empty_value=None,
-            allowed_fields=["bearer_auth", "oauth2"],
+            allowed_fields=["bearer_auth"],
             timeout_ms=timeout_ms,
         )
 
@@ -1048,7 +1079,7 @@ class OAuthConfiguration(BaseSDK):
                 config=self.sdk_configuration,
                 base_url=base_url_ or "",
                 operation_id="createOAuthConfig",
-                oauth2_scopes=["connector:write"],
+                oauth2_scopes=None,
                 security_source=get_security_from_env(
                     self.sdk_configuration.security, models.Security
                 ),
@@ -1068,7 +1099,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1101,26 +1132,37 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.CreateOAuthConfigResponse:
         r"""Create OAuth configuration
 
-        Create a new OAuth configuration for a connector type.<br><br>
-        <b>Admin Only:</b><br>
+        Create a new OAuth configuration for a connector type.
+
+        **Admin Only:**
+
         Only admins can create OAuth configurations. These provide the
-        OAuth credentials needed for users to authenticate connectors.<br><br>
-        <b>Use Case:</b><br>
+        OAuth credentials needed for users to authenticate connectors.
+
+        **Use Case:**
+
         Before users can create Google Drive connectors with OAuth,
         an admin must create an OAuth configuration with the Google
-        OAuth client ID and secret.<br><br>
+        OAuth client ID and secret.
+
         The response carries the credential-free view of the new configuration; the
-        credentials are never echoed back. Success is reported as `200`, not `201`.<br><br>
-        <b>The connector type is not checked.</b> `connectorType` is not compared with the OAuth
+        credentials are never echoed back. Success is reported as `200`, not `201`.
+
+        **The connector type is not checked.** `connectorType` is not compared with the OAuth
         registry, so a misspelled or wrongly-cased name (`confluence` for `Confluence`) does not
         fail: the configuration is stored under that name with the default icon and an empty
         group, description and category list. It is then returned by
         `GET /oauth/{connectorType}` for that same name but never by `GET /oauth`, which only
-        walks the registered types.<br><br>
+        walks the registered types.
+
         Body fields other than `oauthInstanceName`, `config` and `baseUrl` are ignored.
 
+        **Interactive session only:**
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+        OAuth access tokens and personal access tokens are refused with `403`.
+
+
+        If set, this operation will use `bearer_auth` from the global security.
 
         :param connector_type:
         :param oauth_instance_name: Display name for this OAuth configuration (e.g., 'Production Google OAuth'). Must be unique for the connector type within the organization. Leading and trailing whitespace is removed before validation, so a name of only whitespace is refused as empty.
@@ -1175,7 +1217,7 @@ class OAuthConfiguration(BaseSDK):
                 request.body, False, False, "json", models.CreateOAuthConfigRequest
             ),
             allow_empty_value=None,
-            allowed_fields=["bearer_auth", "oauth2"],
+            allowed_fields=["bearer_auth"],
             timeout_ms=timeout_ms,
         )
 
@@ -1192,7 +1234,7 @@ class OAuthConfiguration(BaseSDK):
                 config=self.sdk_configuration,
                 base_url=base_url_ or "",
                 operation_id="createOAuthConfig",
-                oauth2_scopes=["connector:write"],
+                oauth2_scopes=None,
                 security_source=get_security_from_env(
                     self.sdk_configuration.security, models.Security
                 ),
@@ -1212,7 +1254,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1241,9 +1283,12 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.GetOAuthConfigResponse:
         r"""Get OAuth configuration
 
-        Get a specific OAuth configuration by ID.<br><br>
+        Get a specific OAuth configuration by ID.
+
         An admin gets `config` with the stored credentials, client secret in clear text.
         Any other caller gets the same object without `config`.
+        The caller's own app answers with `personal: true` and without `config`, for admins too;
+        someone else's own app answers `404`, as a missing one does.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -1251,8 +1296,9 @@ class OAuthConfiguration(BaseSDK):
         :param connector_type:
         :param config_id:
         :param reveal: Set to `true` to receive stored secrets instead of placeholders. Honoured only for an
-            admin's own configuration where the deployment allows it (see `GET
-            /configurationManager/secretReveal`); ignored for OAuth-app tokens and any other value.
+            admin's own configuration or, on a personal instance, for its owner, where the
+            deployment allows it (see `GET /configurationManager/secretReveal`); ignored for
+            personal access tokens, OAuth-app tokens and any other value.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -1326,7 +1372,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1355,9 +1401,12 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.GetOAuthConfigResponse:
         r"""Get OAuth configuration
 
-        Get a specific OAuth configuration by ID.<br><br>
+        Get a specific OAuth configuration by ID.
+
         An admin gets `config` with the stored credentials, client secret in clear text.
         Any other caller gets the same object without `config`.
+        The caller's own app answers with `personal: true` and without `config`, for admins too;
+        someone else's own app answers `404`, as a missing one does.
 
 
         If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
@@ -1365,8 +1414,9 @@ class OAuthConfiguration(BaseSDK):
         :param connector_type:
         :param config_id:
         :param reveal: Set to `true` to receive stored secrets instead of placeholders. Honoured only for an
-            admin's own configuration where the deployment allows it (see `GET
-            /configurationManager/secretReveal`); ignored for OAuth-app tokens and any other value.
+            admin's own configuration or, on a personal instance, for its owner, where the
+            deployment allows it (see `GET /configurationManager/secretReveal`); ignored for
+            personal access tokens, OAuth-app tokens and any other value.
 
         :param retries: Override the default retry configuration for this method
         :param server_url: Override the default server URL for this method
@@ -1440,7 +1490,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1472,12 +1522,18 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.UpdateOAuthConfigResponse:
         r"""Update OAuth configuration
 
-        Update an OAuth configuration.<br><br>
-        <b>Admin Only:</b><br>
+        Update an OAuth configuration.
+
+        **Admin Only:**
+
         Only an admin can update, including apps another admin created.
 
+        **Interactive session only:**
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+        OAuth access tokens and personal access tokens are refused with `403`.
+
+
+        If set, this operation will use `bearer_auth` from the global security.
 
         :param connector_type:
         :param config_id:
@@ -1522,7 +1578,7 @@ class OAuthConfiguration(BaseSDK):
                 request.body, False, False, "json", models.UpdateOAuthConfigRequestBody
             ),
             allow_empty_value=None,
-            allowed_fields=["bearer_auth", "oauth2"],
+            allowed_fields=["bearer_auth"],
             timeout_ms=timeout_ms,
         )
 
@@ -1539,7 +1595,7 @@ class OAuthConfiguration(BaseSDK):
                 config=self.sdk_configuration,
                 base_url=base_url or "",
                 operation_id="updateOAuthConfig",
-                oauth2_scopes=["connector:write"],
+                oauth2_scopes=None,
                 security_source=get_security_from_env(
                     self.sdk_configuration.security, models.Security
                 ),
@@ -1559,7 +1615,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1591,12 +1647,18 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.UpdateOAuthConfigResponse:
         r"""Update OAuth configuration
 
-        Update an OAuth configuration.<br><br>
-        <b>Admin Only:</b><br>
+        Update an OAuth configuration.
+
+        **Admin Only:**
+
         Only an admin can update, including apps another admin created.
 
+        **Interactive session only:**
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+        OAuth access tokens and personal access tokens are refused with `403`.
+
+
+        If set, this operation will use `bearer_auth` from the global security.
 
         :param connector_type:
         :param config_id:
@@ -1641,7 +1703,7 @@ class OAuthConfiguration(BaseSDK):
                 request.body, False, False, "json", models.UpdateOAuthConfigRequestBody
             ),
             allow_empty_value=None,
-            allowed_fields=["bearer_auth", "oauth2"],
+            allowed_fields=["bearer_auth"],
             timeout_ms=timeout_ms,
         )
 
@@ -1658,7 +1720,7 @@ class OAuthConfiguration(BaseSDK):
                 config=self.sdk_configuration,
                 base_url=base_url or "",
                 operation_id="updateOAuthConfig",
-                oauth2_scopes=["connector:write"],
+                oauth2_scopes=None,
                 security_source=get_security_from_env(
                     self.sdk_configuration.security, models.Security
                 ),
@@ -1678,7 +1740,7 @@ class OAuthConfiguration(BaseSDK):
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "502", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1706,15 +1768,25 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.DeleteOAuthConfigResponse:
         r"""Delete OAuth configuration
 
-        Delete an OAuth configuration.<br><br>
-        <b>Admin Only:</b><br>
-        Only admins can delete OAuth configurations.<br><br>
-        <b>Warning:</b><br>
+        Delete an OAuth configuration.
+
+        **Who may delete:**
+
+        Admins delete the organization's OAuth configurations. A person's own OAuth app, made
+        when they entered their own client ID and secret on a personal connector, is deleted
+        by that person only; to everyone else it answers like a missing one.
+
+        **Warning:**
+
         The server does not check whether connectors still use the configuration:
         it is deleted either way, and those connectors lose their OAuth app.
 
+        **Interactive session only:**
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+        OAuth access tokens and personal access tokens are refused with `403`.
+
+
+        If set, this operation will use `bearer_auth` from the global security.
 
         :param connector_type:
         :param config_id:
@@ -1752,7 +1824,7 @@ class OAuthConfiguration(BaseSDK):
             http_headers=http_headers,
             security=self.sdk_configuration.security,
             allow_empty_value=None,
-            allowed_fields=["bearer_auth", "oauth2"],
+            allowed_fields=["bearer_auth"],
             timeout_ms=timeout_ms,
         )
 
@@ -1769,7 +1841,7 @@ class OAuthConfiguration(BaseSDK):
                 config=self.sdk_configuration,
                 base_url=base_url or "",
                 operation_id="deleteOAuthConfig",
-                oauth2_scopes=["connector:delete"],
+                oauth2_scopes=None,
                 security_source=get_security_from_env(
                     self.sdk_configuration.security, models.Security
                 ),
@@ -1785,11 +1857,11 @@ class OAuthConfiguration(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.DeleteOAuthConfigResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -1817,15 +1889,25 @@ class OAuthConfiguration(BaseSDK):
     ) -> models.DeleteOAuthConfigResponse:
         r"""Delete OAuth configuration
 
-        Delete an OAuth configuration.<br><br>
-        <b>Admin Only:</b><br>
-        Only admins can delete OAuth configurations.<br><br>
-        <b>Warning:</b><br>
+        Delete an OAuth configuration.
+
+        **Who may delete:**
+
+        Admins delete the organization's OAuth configurations. A person's own OAuth app, made
+        when they entered their own client ID and secret on a personal connector, is deleted
+        by that person only; to everyone else it answers like a missing one.
+
+        **Warning:**
+
         The server does not check whether connectors still use the configuration:
         it is deleted either way, and those connectors lose their OAuth app.
 
+        **Interactive session only:**
 
-        If set, this operation will use either `bearer_auth` or `oauth2` from the global security.
+        OAuth access tokens and personal access tokens are refused with `403`.
+
+
+        If set, this operation will use `bearer_auth` from the global security.
 
         :param connector_type:
         :param config_id:
@@ -1863,7 +1945,7 @@ class OAuthConfiguration(BaseSDK):
             http_headers=http_headers,
             security=self.sdk_configuration.security,
             allow_empty_value=None,
-            allowed_fields=["bearer_auth", "oauth2"],
+            allowed_fields=["bearer_auth"],
             timeout_ms=timeout_ms,
         )
 
@@ -1880,7 +1962,7 @@ class OAuthConfiguration(BaseSDK):
                 config=self.sdk_configuration,
                 base_url=base_url or "",
                 operation_id="deleteOAuthConfig",
-                oauth2_scopes=["connector:delete"],
+                oauth2_scopes=None,
                 security_source=get_security_from_env(
                     self.sdk_configuration.security, models.Security
                 ),
@@ -1896,11 +1978,11 @@ class OAuthConfiguration(BaseSDK):
         if utils.match_response(http_res, "200", "application/json"):
             return unmarshal_json_response(models.DeleteOAuthConfigResponse, http_res)
         if utils.match_response(
-            http_res, ["400", "401", "403", "404"], "application/json"
+            http_res, ["400", "401", "403", "404", "409"], "application/json"
         ):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):

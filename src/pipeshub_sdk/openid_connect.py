@@ -41,10 +41,12 @@ class OpenIDConnect(BaseSDK):
         OpenID Connect UserInfo Endpoint.
 
         Returns claims about the authenticated user. Requires a valid access token
-        with the `openid` scope.
+        with the `openid` scope. A token issued for the MCP endpoint (`resource` =
+        `{issuer}/mcp`, RFC 8707) is accepted here when it carries `openid`, so an MCP client
+        such as ChatGPT can read who signed in; a token for any other audience is refused.
 
         **Available Claims:**
-        - `user_id` - User identifier
+        - `sub`, `user_id` - User identifier (the same value)
         - `name`, `given_name`, `family_name` - Name claims (with `profile` scope)
         - `email`, `email_verified` - Email claims (with `email` scope)
 
@@ -132,6 +134,11 @@ class OpenIDConnect(BaseSDK):
                 errors.OauthUserInfoInternalServerErrorUnion, http_res
             )
             raise errors.OauthUserInfoInternalServerError(response_data, http_res)
+        if utils.match_response(http_res, "503", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OAuthErrorResponseData, http_res
+            )
+            raise errors.OAuthErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = utils.stream_to_text(http_res)
             raise errors.PipeshubDefaultError(
@@ -158,10 +165,12 @@ class OpenIDConnect(BaseSDK):
         OpenID Connect UserInfo Endpoint.
 
         Returns claims about the authenticated user. Requires a valid access token
-        with the `openid` scope.
+        with the `openid` scope. A token issued for the MCP endpoint (`resource` =
+        `{issuer}/mcp`, RFC 8707) is accepted here when it carries `openid`, so an MCP client
+        such as ChatGPT can read who signed in; a token for any other audience is refused.
 
         **Available Claims:**
-        - `user_id` - User identifier
+        - `sub`, `user_id` - User identifier (the same value)
         - `name`, `given_name`, `family_name` - Name claims (with `profile` scope)
         - `email`, `email_verified` - Email claims (with `email` scope)
 
@@ -249,6 +258,11 @@ class OpenIDConnect(BaseSDK):
                 errors.OauthUserInfoInternalServerErrorUnion, http_res
             )
             raise errors.OauthUserInfoInternalServerError(response_data, http_res)
+        if utils.match_response(http_res, "503", "application/json"):
+            response_data = unmarshal_json_response(
+                errors.OAuthErrorResponseData, http_res
+            )
+            raise errors.OAuthErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
             http_res_text = await utils.stream_to_text_async(http_res)
             raise errors.PipeshubDefaultError(

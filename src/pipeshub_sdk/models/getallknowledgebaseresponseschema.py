@@ -86,10 +86,19 @@ class GetAllKnowledgeBaseResponseSchemaKnowledgeBaseTypedDict(TypedDict):
     created_by: str
     user_role: GetAllKnowledgeBaseResponseSchemaUserRole
     folders: List[GetAllKnowledgeBaseResponseSchemaFolderTypedDict]
+    r"""The knowledge base's folders, at most 100, the first by id. When `foldersTruncated` is true
+    it has more; browse the knowledge base to page through them all.
+
+    """
     status: NotRequired[Nullable[GetAllKnowledgeBaseResponseSchemaStatus]]
     r"""The knowledge base's processing state. `DELETING` while it is being deleted (writes are
     refused with 409). `IDLE`, `QUEUED`, `SYNCING` or `FULL_SYNCING` otherwise, or null on a
     knowledge base that has not been processed yet.
+
+    """
+    folders_truncated: NotRequired[bool]
+    r"""True when the knowledge base has more than the 100 folders `folders` holds. Servers that do not
+    cap the list leave it out.
 
     """
 
@@ -112,6 +121,10 @@ class GetAllKnowledgeBaseResponseSchemaKnowledgeBase(BaseModel):
     ]
 
     folders: List[GetAllKnowledgeBaseResponseSchemaFolder]
+    r"""The knowledge base's folders, at most 100, the first by id. When `foldersTruncated` is true
+    it has more; browse the knowledge base to page through them all.
+
+    """
 
     status: OptionalNullable[GetAllKnowledgeBaseResponseSchemaStatus] = UNSET
     r"""The knowledge base's processing state. `DELETING` while it is being deleted (writes are
@@ -120,9 +133,17 @@ class GetAllKnowledgeBaseResponseSchemaKnowledgeBase(BaseModel):
 
     """
 
+    folders_truncated: Annotated[
+        Optional[bool], pydantic.Field(alias="foldersTruncated")
+    ] = None
+    r"""True when the knowledge base has more than the 100 folders `folders` holds. Servers that do not
+    cap the list leave it out.
+
+    """
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["status"])
+        optional_fields = set(["status", "foldersTruncated"])
         nullable_fields = set(["connectorId", "status"])
         serialized = handler(self)
         m = {}

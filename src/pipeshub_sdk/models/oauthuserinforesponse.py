@@ -13,8 +13,10 @@ class OAuthUserInfoResponseTypedDict(TypedDict):
 
     """
 
+    sub: str
+    r"""Subject identifier (OpenID Connect Core 5.3.2), the user's ID"""
     user_id: str
-    r"""User ID"""
+    r"""User ID, the same value as `sub`"""
     name: NotRequired[str]
     r"""Full name"""
     given_name: NotRequired[str]
@@ -25,8 +27,6 @@ class OAuthUserInfoResponseTypedDict(TypedDict):
     r"""Email address"""
     email_verified: NotRequired[bool]
     r"""Whether email has been verified"""
-    picture: NotRequired[str]
-    r"""Profile picture URL"""
     updated_at: NotRequired[int]
     r"""Last profile update timestamp (Unix epoch)"""
 
@@ -37,8 +37,11 @@ class OAuthUserInfoResponse(BaseModel):
 
     """
 
+    sub: str
+    r"""Subject identifier (OpenID Connect Core 5.3.2), the user's ID"""
+
     user_id: str
-    r"""User ID"""
+    r"""User ID, the same value as `sub`"""
 
     name: Optional[str] = None
     r"""Full name"""
@@ -55,9 +58,6 @@ class OAuthUserInfoResponse(BaseModel):
     email_verified: Optional[bool] = None
     r"""Whether email has been verified"""
 
-    picture: Optional[str] = None
-    r"""Profile picture URL"""
-
     updated_at: Optional[int] = None
     r"""Last profile update timestamp (Unix epoch)"""
 
@@ -70,7 +70,6 @@ class OAuthUserInfoResponse(BaseModel):
                 "family_name",
                 "email",
                 "email_verified",
-                "picture",
                 "updated_at",
             ]
         )

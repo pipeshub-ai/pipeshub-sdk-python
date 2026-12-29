@@ -23,10 +23,14 @@ class OAuthRevokeRequestTypedDict(TypedDict):
 
     token: str
     r"""The token to revoke"""
-    client_id: str
-    r"""Client ID"""
     token_type_hint: NotRequired[OAuthRevokeRequestTokenTypeHint]
     r"""Hint about token type (optional, improves performance)"""
+    client_id: NotRequired[str]
+    r"""Client ID. Required, here or in the `Authorization: Basic` header, unless `token` is an agent
+    identity assertion or an access token issued under an agent registration, which are their own
+    credential.
+
+    """
     client_secret: NotRequired[str]
     r"""Client secret. Required for a confidential client (missing or empty: `401 invalid_client`);
     a public client, such as the first-party device app, is identified by `client_id` alone. A
@@ -44,13 +48,17 @@ class OAuthRevokeRequest(BaseModel):
     token: Annotated[str, FieldMetadata(form=True)]
     r"""The token to revoke"""
 
-    client_id: Annotated[str, FieldMetadata(form=True)]
-    r"""Client ID"""
-
     token_type_hint: Annotated[
         Optional[OAuthRevokeRequestTokenTypeHint], FieldMetadata(form=True)
     ] = None
     r"""Hint about token type (optional, improves performance)"""
+
+    client_id: Annotated[Optional[str], FieldMetadata(form=True)] = None
+    r"""Client ID. Required, here or in the `Authorization: Basic` header, unless `token` is an agent
+    identity assertion or an access token issued under an agent registration, which are their own
+    credential.
+
+    """
 
     client_secret: Annotated[Optional[str], FieldMetadata(form=True)] = None
     r"""Client secret. Required for a confidential client (missing or empty: `401 invalid_client`);
@@ -61,7 +69,7 @@ class OAuthRevokeRequest(BaseModel):
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["token_type_hint", "client_secret"])
+        optional_fields = set(["token_type_hint", "client_id", "client_secret"])
         serialized = handler(self)
         m = {}
 

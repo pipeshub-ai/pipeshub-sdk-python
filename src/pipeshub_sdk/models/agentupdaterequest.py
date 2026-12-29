@@ -11,7 +11,10 @@ from .agentcreatewebsearch_union import (
     AgentCreateWebSearchUnion,
     AgentCreateWebSearchUnionTypedDict,
 )
+from .agentengineprofile import AgentEngineProfile, AgentEngineProfileTypedDict
 from .agentmcpserverref import AgentMcpServerRef, AgentMcpServerRefTypedDict
+from .agentrolemodels import AgentRoleModels, AgentRoleModelsTypedDict
+from .agentrungates import AgentRunGates, AgentRunGatesTypedDict
 from .agentskillassignment import AgentSkillAssignment, AgentSkillAssignmentTypedDict
 from pipeshub_sdk.types import (
     BaseModel,
@@ -22,7 +25,7 @@ from pipeshub_sdk.types import (
 )
 import pydantic
 from pydantic import model_serializer
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
@@ -74,9 +77,9 @@ class AgentUpdateRequestTypedDict(TypedDict):
     """
     tags: NotRequired[List[str]]
     share_with_org: NotRequired[bool]
-    r"""Share agent with the organization"""
+    r"""Share agent with the organization. Left unchanged when omitted, except that setting isServiceAccount to true on a regular agent also shares it with the organization."""
     is_service_account: NotRequired[bool]
-    r"""Mark agent as a service account"""
+    r"""Mark agent as a service account. Left unchanged when omitted."""
     service_account_user_id: NotRequired[Nullable[str]]
     r"""The `userId` of the service account this agent should search
     knowledge as. Only valid on a service-account agent, checked
@@ -124,6 +127,53 @@ class AgentUpdateRequestTypedDict(TypedDict):
     profile data.
 
     """
+    engine_profile: NotRequired[Nullable[AgentEngineProfileTypedDict]]
+    r"""Makes the agent run on an engine with this narrowing of the org's
+    engine profile (absent or null: the agent's own loop). Checked on
+    write: an invalid narrowing is refused 400 `ENGINE_PROFILE_INVALID`,
+    one that asks for more than the org's ceiling 400
+    `ENGINE_PROFILE_WIDENING` naming the dimension, and an unreadable
+    ceiling 503. Every run checks it again at admission, and a run whose
+    engine has no image the sandbox broker can find or pull is refused 409
+    `AGENT_HARNESS_ENGINE_UNAVAILABLE`.
+
+    """
+    model_account_id: NotRequired[Nullable[str]]
+    r"""The organization cloud account (`cloud/<id>`) the agent's engine runs
+    use; only on an agent whose `engineProfile` admits `org_cloud`
+    (otherwise 400 `MODEL_ACCOUNT_INVALID`).
+
+    """
+    role_models: NotRequired[Dict[str, AgentRoleModelsTypedDict]]
+    r"""The model each sub-agent role calls (MA1), by role key (`^[a-z0-9][a-z0-9_.-]{0,63}$`). A spawn is looked
+    up under the domain agent it runs as, then its role, then `default`; a role without an entry calls its
+    parent's model. Each entry must be a configured LLM (otherwise 400). An empty object clears them.
+
+    """
+    gates: NotRequired[Nullable[AgentRunGatesTypedDict]]
+    r"""WP-31 D: the agent's own run gates (\"Safety and checks\" in its builder), held to every run of it and versioned
+    with it. `planApproval` and `verify` as a turn's `TurnRunGates` take them; a dry run is a per-turn choice and
+    is refused here (400 `GATES_DRY_RUN`), as is any other value that does not read as gates (400
+    `GATES_INVALID`). Admission merges them with a turn's own: a gate only narrows, so a turn can add one but
+    never drop the agent's. An agent with gates is not run on today's loop (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`). An empty
+    object or null clears them.
+
+    """
+    environment: NotRequired[Nullable[Dict[str, Any]]]
+    r"""C20.18: what the agent's workspace needs before an engine run starts (the builder's Environment section):
+    setup steps and settings, or a repository's devcontainer.json. Stored with the agent and versioned with it;
+    `{}` or null clears it. Checked by the agents module on write: a value that does not read as an environment,
+    a setting that looks like a secret or one PipesHub sets itself is refused 400 `ENVIRONMENT_INVALID`.
+
+    """
+    publish: NotRequired[bool]
+    r"""A save publishes the agent's next version (OWD-14), so chats run it at once. `false`
+    keeps it a draft: chats and schedules go on running the published version until it is
+    published (`POST /agents/{agentKey}/versions`).
+
+    """
+    version_note: NotRequired[str]
+    r"""What changed, kept on the version this save publishes"""
 
 
 class AgentUpdateRequest(BaseModel):
@@ -171,14 +221,14 @@ class AgentUpdateRequest(BaseModel):
     tags: Optional[List[str]] = None
 
     share_with_org: Annotated[Optional[bool], pydantic.Field(alias="shareWithOrg")] = (
-        False
+        None
     )
-    r"""Share agent with the organization"""
+    r"""Share agent with the organization. Left unchanged when omitted, except that setting isServiceAccount to true on a regular agent also shares it with the organization."""
 
     is_service_account: Annotated[
         Optional[bool], pydantic.Field(alias="isServiceAccount")
-    ] = False
-    r"""Mark agent as a service account"""
+    ] = None
+    r"""Mark agent as a service account. Left unchanged when omitted."""
 
     service_account_user_id: Annotated[
         OptionalNullable[str], pydantic.Field(alias="serviceAccountUserId")
@@ -247,6 +297,66 @@ class AgentUpdateRequest(BaseModel):
 
     """
 
+    engine_profile: Annotated[
+        OptionalNullable[AgentEngineProfile], pydantic.Field(alias="engineProfile")
+    ] = UNSET
+    r"""Makes the agent run on an engine with this narrowing of the org's
+    engine profile (absent or null: the agent's own loop). Checked on
+    write: an invalid narrowing is refused 400 `ENGINE_PROFILE_INVALID`,
+    one that asks for more than the org's ceiling 400
+    `ENGINE_PROFILE_WIDENING` naming the dimension, and an unreadable
+    ceiling 503. Every run checks it again at admission, and a run whose
+    engine has no image the sandbox broker can find or pull is refused 409
+    `AGENT_HARNESS_ENGINE_UNAVAILABLE`.
+
+    """
+
+    model_account_id: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="modelAccountId")
+    ] = UNSET
+    r"""The organization cloud account (`cloud/<id>`) the agent's engine runs
+    use; only on an agent whose `engineProfile` admits `org_cloud`
+    (otherwise 400 `MODEL_ACCOUNT_INVALID`).
+
+    """
+
+    role_models: Annotated[
+        Optional[Dict[str, AgentRoleModels]], pydantic.Field(alias="roleModels")
+    ] = None
+    r"""The model each sub-agent role calls (MA1), by role key (`^[a-z0-9][a-z0-9_.-]{0,63}$`). A spawn is looked
+    up under the domain agent it runs as, then its role, then `default`; a role without an entry calls its
+    parent's model. Each entry must be a configured LLM (otherwise 400). An empty object clears them.
+
+    """
+
+    gates: OptionalNullable[AgentRunGates] = UNSET
+    r"""WP-31 D: the agent's own run gates (\"Safety and checks\" in its builder), held to every run of it and versioned
+    with it. `planApproval` and `verify` as a turn's `TurnRunGates` take them; a dry run is a per-turn choice and
+    is refused here (400 `GATES_DRY_RUN`), as is any other value that does not read as gates (400
+    `GATES_INVALID`). Admission merges them with a turn's own: a gate only narrows, so a turn can add one but
+    never drop the agent's. An agent with gates is not run on today's loop (409 `HTTP_AGENT_HARNESS_GATES_NEED_RUNTIME`). An empty
+    object or null clears them.
+
+    """
+
+    environment: OptionalNullable[Dict[str, Any]] = UNSET
+    r"""C20.18: what the agent's workspace needs before an engine run starts (the builder's Environment section):
+    setup steps and settings, or a repository's devcontainer.json. Stored with the agent and versioned with it;
+    `{}` or null clears it. Checked by the agents module on write: a value that does not read as an environment,
+    a setting that looks like a secret or one PipesHub sets itself is refused 400 `ENVIRONMENT_INVALID`.
+
+    """
+
+    publish: Optional[bool] = None
+    r"""A save publishes the agent's next version (OWD-14), so chats run it at once. `false`
+    keeps it a draft: chats and schedules go on running the published version until it is
+    published (`POST /agents/{agentKey}/versions`).
+
+    """
+
+    version_note: Annotated[Optional[str], pydantic.Field(alias="versionNote")] = None
+    r"""What changed, kept on the version this save publishes"""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -269,10 +379,25 @@ class AgentUpdateRequest(BaseModel):
                 "defaultReasoningEffort",
                 "apiToolsetTools",
                 "sendUserContext",
+                "engineProfile",
+                "modelAccountId",
+                "roleModels",
+                "gates",
+                "environment",
+                "publish",
+                "versionNote",
             ]
         )
         nullable_fields = set(
-            ["serviceAccountUserId", "webSearch", "defaultReasoningEffort"]
+            [
+                "serviceAccountUserId",
+                "webSearch",
+                "defaultReasoningEffort",
+                "engineProfile",
+                "modelAccountId",
+                "gates",
+                "environment",
+            ]
         )
         serialized = handler(self)
         m = {}

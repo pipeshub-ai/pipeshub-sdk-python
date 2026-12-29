@@ -27,7 +27,8 @@ DeleteConnectorInstanceStatus = Literal["DELETING",]
 
 class DeleteConnectorInstanceResponseTypedDict(TypedDict):
     r"""Deletion accepted. The connector is marked `DELETING` and removed in
-    the background, so a `GET` shortly afterwards answers `404`.
+    the background, so a `GET` shortly afterwards answers `404`. Follow its
+    progress with `GET /connectors/{connectorId}/deletion`.
 
     """
 
@@ -40,7 +41,8 @@ class DeleteConnectorInstanceResponseTypedDict(TypedDict):
 
 class DeleteConnectorInstanceResponse(BaseModel):
     r"""Deletion accepted. The connector is marked `DELETING` and removed in
-    the background, so a `GET` shortly afterwards answers `404`.
+    the background, so a `GET` shortly afterwards answers `404`. Follow its
+    progress with `GET /connectors/{connectorId}/deletion`.
 
     """
 

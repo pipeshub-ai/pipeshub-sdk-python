@@ -291,6 +291,12 @@ class MessageFeedbackTypedDict(TypedDict):
     r"""Origin of the feedback. Always present in responses (server applies the default `user`)."""
     feedback_provider: NotRequired[str]
     r"""User who submitted the feedback"""
+    run_id: NotRequired[str]
+    r"""G-15, the durable run that wrote the rated answer; absent for an answer no run wrote."""
+    agent_key: NotRequired[str]
+    r"""G-15, the agent that answered; absent for a built-in chat."""
+    agent_version: NotRequired[int]
+    r"""G-15, the published agent version the run ran."""
     timestamp: NotRequired[int]
     r"""Time the feedback was created, stored as a Number (epoch milliseconds)
     with a server-side default of `Date.now`, so always present in responses.
@@ -342,6 +348,15 @@ class MessageFeedback(BaseModel):
     ] = None
     r"""User who submitted the feedback"""
 
+    run_id: Annotated[Optional[str], pydantic.Field(alias="runId")] = None
+    r"""G-15, the durable run that wrote the rated answer; absent for an answer no run wrote."""
+
+    agent_key: Annotated[Optional[str], pydantic.Field(alias="agentKey")] = None
+    r"""G-15, the agent that answered; absent for a built-in chat."""
+
+    agent_version: Annotated[Optional[int], pydantic.Field(alias="agentVersion")] = None
+    r"""G-15, the published agent version the run ran."""
+
     timestamp: Optional[int] = None
     r"""Time the feedback was created, stored as a Number (epoch milliseconds)
     with a server-side default of `Date.now`, so always present in responses.
@@ -368,6 +383,9 @@ class MessageFeedback(BaseModel):
                 "unusedFollowUpQuestions",
                 "source",
                 "feedbackProvider",
+                "runId",
+                "agentKey",
+                "agentVersion",
                 "timestamp",
                 "revisions",
                 "metrics",

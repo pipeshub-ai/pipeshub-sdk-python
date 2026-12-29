@@ -22,6 +22,15 @@ class AgentCapabilitiesTypedDict(TypedDict):
     r"""Whether the agent may perform web search for this turn."""
     deep_search: NotRequired[bool]
     r"""Whether the agent may use deeper, higher-latency retrieval for this turn."""
+    actions: NotRequired[bool]
+    r"""Whether the agent may use its attached actions for this turn: its toolsets (including
+    API toolsets) and its MCP servers. `false` leaves out every one of those tools,
+    whatever `tools` lists. `true` only keeps what the agent has attached and the
+    organization allows; it never adds a tool. A harness run that works on a repository
+    (`repository`) keeps that repository's pull-request tool, which is not an attached action
+    and asks for approval on its own.
+
+    """
 
 
 class AgentCapabilities(BaseModel):
@@ -43,9 +52,19 @@ class AgentCapabilities(BaseModel):
     deep_search: Annotated[Optional[bool], pydantic.Field(alias="deepSearch")] = False
     r"""Whether the agent may use deeper, higher-latency retrieval for this turn."""
 
+    actions: Optional[bool] = True
+    r"""Whether the agent may use its attached actions for this turn: its toolsets (including
+    API toolsets) and its MCP servers. `false` leaves out every one of those tools,
+    whatever `tools` lists. `true` only keeps what the agent has attached and the
+    organization allows; it never adds a tool. A harness run that works on a repository
+    (`repository`) keeps that repository's pull-request tool, which is not an attached action
+    and asks for approval on its own.
+
+    """
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["internalSearch", "webSearch", "deepSearch"])
+        optional_fields = set(["internalSearch", "webSearch", "deepSearch", "actions"])
         serialized = handler(self)
         m = {}
 

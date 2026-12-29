@@ -4,6 +4,7 @@ from __future__ import annotations
 from .connectornameenum import ConnectorNameEnum
 from .recordtypeenum import RecordTypeEnum
 from .stagestatesummary import StageStateSummary, StageStateSummaryTypedDict
+from datetime import date
 from pipeshub_sdk.types import (
     BaseModel,
     Nullable,
@@ -14,7 +15,7 @@ from pipeshub_sdk.types import (
 )
 import pydantic
 from pydantic import model_serializer
-from typing import List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from typing_extensions import Annotated, NotRequired, TypedDict
 
 
@@ -23,6 +24,7 @@ AccessRule = Union[
         "OPEN",
         "STRICT",
         "RESTRICTED",
+        "PARENT_AND_GRANT",
     ],
     UnrecognizedStr,
 ]
@@ -30,9 +32,36 @@ r"""How this record's own permissions combine with its ancestors'.
 OPEN: an accessible parent, or a direct grant, is enough.
 STRICT: every ancestor up to the connector must be accessible too.
 RESTRICTED: strict, and a grant on the record itself is required.
+PARENT_AND_GRANT: the record must inherit from its parent, the
+parent must be accessible (by its own rule, which for example
+STRICT may consult its ancestors), and the record must carry its
+own grant. The rule adds no requirement of its own on the
+ancestors above the parent.
 Absent on records written before the field existed; read as OPEN.
 
 """
+
+
+StatedDocumentDateVia = Union[
+    Literal[
+        "user",
+        "app",
+    ],
+    UnrecognizedStr,
+]
+r"""How statedDocumentDate was stated: `user` through a person's session or
+personal access token, `app` through an app or service token.
+
+"""
+
+
+UploaderKind = Union[
+    Literal[
+        "person",
+        "service_account",
+    ],
+    UnrecognizedStr,
+]
 
 
 class FileRecordTypedDict(TypedDict):
@@ -57,9 +86,13 @@ class FileRecordTypedDict(TypedDict):
 
     """
     path: NotRequired[Nullable[str]]
-    r"""The file's path in its source, which names every folder
-    above it. `null` for a connected app whose limit does not
-    cover the file's whole app or collection.
+    r"""The file's path in its source. For a source whose access
+    is set on a whole container it is the stored path, which
+    names every folder above the file; for a source whose
+    access is set per item it lists only the folders of the
+    caller's trail (see the record's description). `null` for
+    a connected app whose limit does not cover the file's
+    whole app or collection.
 
     """
     local_fs_relative_path: NotRequired[Nullable[str]]
@@ -117,9 +150,13 @@ class FileRecord(BaseModel):
     """
 
     path: OptionalNullable[str] = UNSET
-    r"""The file's path in its source, which names every folder
-    above it. `null` for a connected app whose limit does not
-    cover the file's whole app or collection.
+    r"""The file's path in its source. For a source whose access
+    is set on a whole container it is the stored path, which
+    names every folder above the file; for a source whose
+    access is set per item it lists only the folders of the
+    caller's trail (see the record's description). `null` for
+    a connected app whose limit does not cover the file's
+    whole app or collection.
 
     """
 
@@ -185,19 +222,363 @@ class FileRecord(BaseModel):
 
 
 class MailRecordTypedDict(TypedDict):
-    pass
+    id: NotRequired[str]
+    r"""The record's id. Absent on some graph databases."""
+    thread_id: NotRequired[str]
+    is_parent: NotRequired[bool]
+    internal_date: NotRequired[Nullable[str]]
+    r"""The mailbox's own time for the mail."""
+    subject: NotRequired[Nullable[str]]
+    date_: NotRequired[Nullable[str]]
+    from_: NotRequired[Nullable[str]]
+    to: NotRequired[Nullable[List[str]]]
+    cc: NotRequired[Nullable[List[str]]]
+    bcc: NotRequired[Nullable[List[str]]]
+    r"""As in the mailbox copy this record was synced from."""
+    message_id_header: NotRequired[Nullable[str]]
+    r"""The mail's `Message-ID` header."""
+    history_id: NotRequired[Nullable[str]]
+    web_url: NotRequired[Nullable[str]]
+    label_ids: NotRequired[Nullable[List[str]]]
+    conversation_index: NotRequired[Nullable[str]]
+    r"""The thread position Outlook gives a mail."""
 
 
 class MailRecord(BaseModel):
-    pass
+    id: Optional[str] = None
+    r"""The record's id. Absent on some graph databases."""
+
+    thread_id: Annotated[Optional[str], pydantic.Field(alias="threadId")] = None
+
+    is_parent: Annotated[Optional[bool], pydantic.Field(alias="isParent")] = None
+
+    internal_date: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="internalDate")
+    ] = UNSET
+    r"""The mailbox's own time for the mail."""
+
+    subject: OptionalNullable[str] = UNSET
+
+    date_: Annotated[OptionalNullable[str], pydantic.Field(alias="date")] = UNSET
+
+    from_: Annotated[OptionalNullable[str], pydantic.Field(alias="from")] = UNSET
+
+    to: OptionalNullable[List[str]] = UNSET
+
+    cc: OptionalNullable[List[str]] = UNSET
+
+    bcc: OptionalNullable[List[str]] = UNSET
+    r"""As in the mailbox copy this record was synced from."""
+
+    message_id_header: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="messageIdHeader")
+    ] = UNSET
+    r"""The mail's `Message-ID` header."""
+
+    history_id: Annotated[OptionalNullable[str], pydantic.Field(alias="historyId")] = (
+        UNSET
+    )
+
+    web_url: Annotated[OptionalNullable[str], pydantic.Field(alias="webUrl")] = UNSET
+
+    label_ids: Annotated[
+        OptionalNullable[List[str]], pydantic.Field(alias="labelIds")
+    ] = UNSET
+
+    conversation_index: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="conversationIndex")
+    ] = UNSET
+    r"""The thread position Outlook gives a mail."""
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(
+            [
+                "id",
+                "threadId",
+                "isParent",
+                "internalDate",
+                "subject",
+                "date",
+                "from",
+                "to",
+                "cc",
+                "bcc",
+                "messageIdHeader",
+                "historyId",
+                "webUrl",
+                "labelIds",
+                "conversationIndex",
+            ]
+        )
+        nullable_fields = set(
+            [
+                "internalDate",
+                "subject",
+                "date",
+                "from",
+                "to",
+                "cc",
+                "bcc",
+                "messageIdHeader",
+                "historyId",
+                "webUrl",
+                "labelIds",
+                "conversationIndex",
+            ]
+        )
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
+
+            if val != UNSET_SENTINEL:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
+                    m[k] = val
+
+        return m
 
 
 class TicketRecordTypedDict(TypedDict):
-    pass
+    id: NotRequired[str]
+    r"""The record's id. Absent on some graph databases."""
+    org_id: NotRequired[str]
+    status: NotRequired[Nullable[str]]
+    r"""The normalised status, or the source's own word when none matches."""
+    source_status: NotRequired[Nullable[str]]
+    r"""The status as the source names it."""
+    state_category: NotRequired[Nullable[str]]
+    r"""The kind of status, for example `done`. Null when no rule maps the status."""
+    priority: NotRequired[Nullable[str]]
+    type: NotRequired[Nullable[str]]
+    delivery_status: NotRequired[Nullable[str]]
+    assignee: NotRequired[Nullable[str]]
+    assignee_email: NotRequired[Nullable[str]]
+    assignee_source_id: NotRequired[Nullable[List[str]]]
+    r"""The assignees' ids in the source."""
+    reporter_name: NotRequired[Nullable[str]]
+    reporter_email: NotRequired[Nullable[str]]
+    reporter_source_id: NotRequired[Nullable[str]]
+    r"""The reporter's id in the source."""
+    creator_name: NotRequired[Nullable[str]]
+    creator_email: NotRequired[Nullable[str]]
+    is_email_hidden: NotRequired[bool]
+    r"""The source hides people's emails, so the email fields hold the source's own ids instead."""
+    due_date_timestamp: NotRequired[Nullable[float]]
+    r"""Midnight UTC of the due date (epoch ms)."""
+    resolved_at_timestamp: NotRequired[Nullable[float]]
+    r"""When it was resolved or closed (epoch ms). Null while open."""
+    assignee_source_timestamp: NotRequired[Nullable[float]]
+    creator_source_timestamp: NotRequired[Nullable[float]]
+    reporter_source_timestamp: NotRequired[Nullable[float]]
+    labels: NotRequired[Nullable[List[str]]]
+    milestone: NotRequired[Nullable[str]]
+    fix_versions: NotRequired[Nullable[List[str]]]
+    components: NotRequired[Nullable[List[str]]]
+    iterations: NotRequired[Nullable[List[str]]]
+    r"""The names of its sprints or iterations."""
+    iteration_ids: NotRequired[Nullable[List[str]]]
+    r"""The source ids of `iterations`, in the same order."""
+    story_points: NotRequired[Nullable[float]]
 
 
 class TicketRecord(BaseModel):
-    pass
+    id: Optional[str] = None
+    r"""The record's id. Absent on some graph databases."""
+
+    org_id: Annotated[Optional[str], pydantic.Field(alias="orgId")] = None
+
+    status: OptionalNullable[str] = UNSET
+    r"""The normalised status, or the source's own word when none matches."""
+
+    source_status: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="sourceStatus")
+    ] = UNSET
+    r"""The status as the source names it."""
+
+    state_category: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="stateCategory")
+    ] = UNSET
+    r"""The kind of status, for example `done`. Null when no rule maps the status."""
+
+    priority: OptionalNullable[str] = UNSET
+
+    type: OptionalNullable[str] = UNSET
+
+    delivery_status: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="deliveryStatus")
+    ] = UNSET
+
+    assignee: OptionalNullable[str] = UNSET
+
+    assignee_email: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="assigneeEmail")
+    ] = UNSET
+
+    assignee_source_id: OptionalNullable[List[str]] = UNSET
+    r"""The assignees' ids in the source."""
+
+    reporter_name: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="reporterName")
+    ] = UNSET
+
+    reporter_email: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="reporterEmail")
+    ] = UNSET
+
+    reporter_source_id: OptionalNullable[str] = UNSET
+    r"""The reporter's id in the source."""
+
+    creator_name: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="creatorName")
+    ] = UNSET
+
+    creator_email: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="creatorEmail")
+    ] = UNSET
+
+    is_email_hidden: Optional[bool] = None
+    r"""The source hides people's emails, so the email fields hold the source's own ids instead."""
+
+    due_date_timestamp: Annotated[
+        OptionalNullable[float], pydantic.Field(alias="dueDateTimestamp")
+    ] = UNSET
+    r"""Midnight UTC of the due date (epoch ms)."""
+
+    resolved_at_timestamp: Annotated[
+        OptionalNullable[float], pydantic.Field(alias="resolvedAtTimestamp")
+    ] = UNSET
+    r"""When it was resolved or closed (epoch ms). Null while open."""
+
+    assignee_source_timestamp: Annotated[
+        OptionalNullable[float], pydantic.Field(alias="assigneeSourceTimestamp")
+    ] = UNSET
+
+    creator_source_timestamp: Annotated[
+        OptionalNullable[float], pydantic.Field(alias="creatorSourceTimestamp")
+    ] = UNSET
+
+    reporter_source_timestamp: Annotated[
+        OptionalNullable[float], pydantic.Field(alias="reporterSourceTimestamp")
+    ] = UNSET
+
+    labels: OptionalNullable[List[str]] = UNSET
+
+    milestone: OptionalNullable[str] = UNSET
+
+    fix_versions: Annotated[
+        OptionalNullable[List[str]], pydantic.Field(alias="fixVersions")
+    ] = UNSET
+
+    components: OptionalNullable[List[str]] = UNSET
+
+    iterations: OptionalNullable[List[str]] = UNSET
+    r"""The names of its sprints or iterations."""
+
+    iteration_ids: Annotated[
+        OptionalNullable[List[str]], pydantic.Field(alias="iterationIds")
+    ] = UNSET
+    r"""The source ids of `iterations`, in the same order."""
+
+    story_points: Annotated[
+        OptionalNullable[float], pydantic.Field(alias="storyPoints")
+    ] = UNSET
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(
+            [
+                "id",
+                "orgId",
+                "status",
+                "sourceStatus",
+                "stateCategory",
+                "priority",
+                "type",
+                "deliveryStatus",
+                "assignee",
+                "assigneeEmail",
+                "assignee_source_id",
+                "reporterName",
+                "reporterEmail",
+                "reporter_source_id",
+                "creatorName",
+                "creatorEmail",
+                "is_email_hidden",
+                "dueDateTimestamp",
+                "resolvedAtTimestamp",
+                "assigneeSourceTimestamp",
+                "creatorSourceTimestamp",
+                "reporterSourceTimestamp",
+                "labels",
+                "milestone",
+                "fixVersions",
+                "components",
+                "iterations",
+                "iterationIds",
+                "storyPoints",
+            ]
+        )
+        nullable_fields = set(
+            [
+                "status",
+                "sourceStatus",
+                "stateCategory",
+                "priority",
+                "type",
+                "deliveryStatus",
+                "assignee",
+                "assigneeEmail",
+                "assignee_source_id",
+                "reporterName",
+                "reporterEmail",
+                "reporter_source_id",
+                "creatorName",
+                "creatorEmail",
+                "dueDateTimestamp",
+                "resolvedAtTimestamp",
+                "assigneeSourceTimestamp",
+                "creatorSourceTimestamp",
+                "reporterSourceTimestamp",
+                "labels",
+                "milestone",
+                "fixVersions",
+                "components",
+                "iterations",
+                "iterationIds",
+                "storyPoints",
+            ]
+        )
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
+
+            if val != UNSET_SENTINEL:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
+                    m[k] = val
+
+        return m
 
 
 class GetRecordByIDResponseSchemaRecordTypedDict(TypedDict):
@@ -236,6 +617,8 @@ class GetRecordByIDResponseSchemaRecordTypedDict(TypedDict):
     - SHAREPOINT_DOCUMENT_LIBRARY: SharePoint document library
     - LINK: Web link / bookmark
     - PROJECT: Project entity (e.g. Jira project)
+    - RELEASE: A release (Jira version, GitHub or GitLab milestone)
+    - ITERATION: An iteration (Jira sprint, GitLab iteration, Linear cycle)
     - PULL_REQUEST: Source-control pull request
     - MEETING: Meeting record (e.g. Zoom)
     - PRODUCT: Product entity (CRM)
@@ -260,6 +643,7 @@ class GetRecordByIDResponseSchemaRecordTypedDict(TypedDict):
     is_deleted: bool
     is_archived: bool
     is_vlm_ocr_processed: Nullable[bool]
+    r"""True when the last indexing sent the whole document to OCR (a scanned file); pages OCR could not read are named in indexingNote. False for a document read from its text layer, including one with a few pages read by OCR, after a re-index that read the text layer, and on a new record before it is first indexed. Null or absent on a record stored without the field."""
     mime_type: Nullable[str]
     size_in_bytes: Nullable[int]
     web_url: Nullable[str]
@@ -283,6 +667,11 @@ class GetRecordByIDResponseSchemaRecordTypedDict(TypedDict):
     OPEN: an accessible parent, or a direct grant, is enough.
     STRICT: every ancestor up to the connector must be accessible too.
     RESTRICTED: strict, and a grant on the record itself is required.
+    PARENT_AND_GRANT: the record must inherit from its parent, the
+    parent must be accessible (by its own rule, which for example
+    STRICT may consult its ancestors), and the record must carry its
+    own grant. The rule adds no requirement of its own on the
+    ancestors above the parent.
     Absent on records written before the field existed; read as OPEN.
 
     """
@@ -317,6 +706,27 @@ class GetRecordByIDResponseSchemaRecordTypedDict(TypedDict):
     upload_source_timestamp_origin: NotRequired[str]
     r"""With sourceTimestampOrigin `content`: what had set the upload's
     values (`upload` or `file`).
+
+    """
+    source_version_timestamp: NotRequired[Nullable[int]]
+    r"""When the source system saved the content version this record holds: a
+    file version, a revision, a commit, or an object's content write, in
+    epoch milliseconds. Present only while it is known for the content the
+    record holds now; absent when the source keeps no such time or it has not
+    been read yet for this content.
+
+    """
+    stated_document_date: NotRequired[Nullable[date]]
+    r"""Knowledge-base uploads only: a calendar day the uploader stated for the
+    document, as YYYY-MM-DD. Stored as the epoch milliseconds of 00:00 UTC of
+    that day and formatted here in UTC, so it is the same day in every time
+    zone. A statement, not a time the source recorded. Absent when no date was
+    stated.
+
+    """
+    stated_document_date_via: NotRequired[Nullable[StatedDocumentDateVia]]
+    r"""How statedDocumentDate was stated: `user` through a person's session or
+    personal access token, `app` through an app or service token.
 
     """
     is_latest_version: NotRequired[Nullable[bool]]
@@ -365,6 +775,15 @@ class GetRecordByIDResponseSchemaRecordTypedDict(TypedDict):
 
     """
     reason: NotRequired[Nullable[str]]
+    indexing_note: NotRequired[Nullable[str]]
+    r"""A note on how a COMPLETED record was indexed. The record completed
+    successfully, but the note can say that some of its content was
+    left out of the index: for example, that only the first and last
+    part of a large text file is indexed. Unlike `reason`, it never
+    reports a failure or a skipped stage. Absent or null when there is
+    nothing to note.
+
+    """
     deleted_by_user_id: NotRequired[Nullable[str]]
     restored_at_timestamp: NotRequired[Nullable[int]]
     r"""When a restore last brought this knowledge-base file back from
@@ -389,16 +808,48 @@ class GetRecordByIDResponseSchemaRecordTypedDict(TypedDict):
     were introduced.
 
     """
+    content_state: NotRequired[Nullable[str]]
+    r"""Whether the page or document is live at its source: `current`,
+    `draft` or `archived`. Null or absent when the source has not
+    stated it; that does not mean `current`.
+
+    """
+    parse_now_status: NotRequired[Nullable[str]]
+    r"""Outcome of the latest \"parse now\" request for the record:
+    QUEUED, IN_PROGRESS, STORED, FAILED, EMPTY, PASSWORD_PROTECTED,
+    FILE_TYPE_NOT_SUPPORTED or NEEDS_MULTIMODAL. STORED means the
+    parsed content is readable for the revision in parseNowRev.
+    Absent on records never asked for with parse now.
+
+    """
+    parse_now_rev: NotRequired[Nullable[str]]
+    r"""The contentRev that parseNowStatus applies to."""
+    parse_now_reason: NotRequired[Nullable[str]]
+    r"""Why, for a parseNowStatus other than STORED."""
+    parse_now_at: NotRequired[Nullable[int]]
+    r"""When parseNowStatus was written, in epoch milliseconds (UTC)."""
     summary_document_id: NotRequired[Nullable[str]]
     storage_document_id: NotRequired[Nullable[str]]
+    uploader_user_id: NotRequired[Nullable[str]]
+    r"""Who uploaded a chat attachment."""
+    uploader_kind: NotRequired[Nullable[UploaderKind]]
+    uploader_agent_key: NotRequired[Nullable[str]]
+    r"""The service-account agent a chat attachment was uploaded for."""
+    upload_conversation_id: NotRequired[Nullable[str]]
+    r"""The conversation a chat attachment was uploaded to."""
+    awaiting_send: NotRequired[Nullable[bool]]
+    r"""A chat attachment no message has carried yet."""
     preview_renderable: NotRequired[Nullable[bool]]
     is_shared: NotRequired[Nullable[bool]]
     is_dependent_node: NotRequired[Nullable[bool]]
     parent_node_id: NotRequired[Nullable[str]]
     hide_weburl: NotRequired[Nullable[bool]]
+    r"""True when the record's link in its source system must not be shown or opened (for example a storage console link or a local path). The response still carries webUrl; a client that honours this flag shows no external link for the record (where PipesHub can show the record itself, the client may offer that instead). Absent or false: the link may be shown."""
     is_internal: NotRequired[Nullable[bool]]
     is_placeholder: NotRequired[Nullable[bool]]
     r"""True for placeholder/stub records standing in for an out-of-scope ancestor (rendered read-only, no content actions; excluded from search and indexing)."""
+    edition_fields: NotRequired[Nullable[Dict[str, Any]]]
+    r"""Fields an edition read of the item at its source, by the edition's own keys; absent when it read none."""
 
 
 class GetRecordByIDResponseSchemaRecord(BaseModel):
@@ -443,6 +894,8 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
     - SHAREPOINT_DOCUMENT_LIBRARY: SharePoint document library
     - LINK: Web link / bookmark
     - PROJECT: Project entity (e.g. Jira project)
+    - RELEASE: A release (Jira version, GitHub or GitLab milestone)
+    - ITERATION: An iteration (Jira sprint, GitLab iteration, Linear cycle)
     - PULL_REQUEST: Source-control pull request
     - MEETING: Meeting record (e.g. Zoom)
     - PRODUCT: Product entity (CRM)
@@ -484,6 +937,7 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
     is_vlm_ocr_processed: Annotated[
         Nullable[bool], pydantic.Field(alias="isVLMOcrProcessed")
     ]
+    r"""True when the last indexing sent the whole document to OCR (a scanned file); pages OCR could not read are named in indexingNote. False for a document read from its text layer, including one with a few pages read by OCR, after a re-index that read the text layer, and on a new record before it is first indexed. Null or absent on a record stored without the field."""
 
     mime_type: Annotated[Nullable[str], pydantic.Field(alias="mimeType")]
 
@@ -536,6 +990,11 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
     OPEN: an accessible parent, or a direct grant, is enough.
     STRICT: every ancestor up to the connector must be accessible too.
     RESTRICTED: strict, and a grant on the record itself is required.
+    PARENT_AND_GRANT: the record must inherit from its parent, the
+    parent must be accessible (by its own rule, which for example
+    STRICT may consult its ancestors), and the record must carry its
+    own grant. The rule adds no requirement of its own on the
+    ancestors above the parent.
     Absent on records written before the field existed; read as OPEN.
 
     """
@@ -585,6 +1044,37 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
     ] = None
     r"""With sourceTimestampOrigin `content`: what had set the upload's
     values (`upload` or `file`).
+
+    """
+
+    source_version_timestamp: Annotated[
+        OptionalNullable[int], pydantic.Field(alias="sourceVersionTimestamp")
+    ] = UNSET
+    r"""When the source system saved the content version this record holds: a
+    file version, a revision, a commit, or an object's content write, in
+    epoch milliseconds. Present only while it is known for the content the
+    record holds now; absent when the source keeps no such time or it has not
+    been read yet for this content.
+
+    """
+
+    stated_document_date: Annotated[
+        OptionalNullable[date], pydantic.Field(alias="statedDocumentDate")
+    ] = UNSET
+    r"""Knowledge-base uploads only: a calendar day the uploader stated for the
+    document, as YYYY-MM-DD. Stored as the epoch milliseconds of 00:00 UTC of
+    that day and formatted here in UTC, so it is the same day in every time
+    zone. A statement, not a time the source recorded. Absent when no date was
+    stated.
+
+    """
+
+    stated_document_date_via: Annotated[
+        OptionalNullable[StatedDocumentDateVia],
+        pydantic.Field(alias="statedDocumentDateVia"),
+    ] = UNSET
+    r"""How statedDocumentDate was stated: `user` through a person's session or
+    personal access token, `app` through an app or service token.
 
     """
 
@@ -677,6 +1167,18 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
 
     reason: OptionalNullable[str] = UNSET
 
+    indexing_note: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="indexingNote")
+    ] = UNSET
+    r"""A note on how a COMPLETED record was indexed. The record completed
+    successfully, but the note can say that some of its content was
+    left out of the index: for example, that only the first and last
+    part of a large text file is indexed. Unlike `reason`, it never
+    reports a failure or a skipped stage. Absent or null when there is
+    nothing to note.
+
+    """
+
     deleted_by_user_id: Annotated[
         OptionalNullable[str], pydantic.Field(alias="deletedByUserId")
     ] = UNSET
@@ -717,6 +1219,41 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
 
     """
 
+    content_state: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="contentState")
+    ] = UNSET
+    r"""Whether the page or document is live at its source: `current`,
+    `draft` or `archived`. Null or absent when the source has not
+    stated it; that does not mean `current`.
+
+    """
+
+    parse_now_status: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="parseNowStatus")
+    ] = UNSET
+    r"""Outcome of the latest \"parse now\" request for the record:
+    QUEUED, IN_PROGRESS, STORED, FAILED, EMPTY, PASSWORD_PROTECTED,
+    FILE_TYPE_NOT_SUPPORTED or NEEDS_MULTIMODAL. STORED means the
+    parsed content is readable for the revision in parseNowRev.
+    Absent on records never asked for with parse now.
+
+    """
+
+    parse_now_rev: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="parseNowRev")
+    ] = UNSET
+    r"""The contentRev that parseNowStatus applies to."""
+
+    parse_now_reason: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="parseNowReason")
+    ] = UNSET
+    r"""Why, for a parseNowStatus other than STORED."""
+
+    parse_now_at: Annotated[
+        OptionalNullable[int], pydantic.Field(alias="parseNowAt")
+    ] = UNSET
+    r"""When parseNowStatus was written, in epoch milliseconds (UTC)."""
+
     summary_document_id: Annotated[
         OptionalNullable[str], pydantic.Field(alias="summaryDocumentId")
     ] = UNSET
@@ -724,6 +1261,30 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
     storage_document_id: Annotated[
         OptionalNullable[str], pydantic.Field(alias="storageDocumentId")
     ] = UNSET
+
+    uploader_user_id: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="uploaderUserId")
+    ] = UNSET
+    r"""Who uploaded a chat attachment."""
+
+    uploader_kind: Annotated[
+        OptionalNullable[UploaderKind], pydantic.Field(alias="uploaderKind")
+    ] = UNSET
+
+    uploader_agent_key: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="uploaderAgentKey")
+    ] = UNSET
+    r"""The service-account agent a chat attachment was uploaded for."""
+
+    upload_conversation_id: Annotated[
+        OptionalNullable[str], pydantic.Field(alias="uploadConversationId")
+    ] = UNSET
+    r"""The conversation a chat attachment was uploaded to."""
+
+    awaiting_send: Annotated[
+        OptionalNullable[bool], pydantic.Field(alias="awaitingSend")
+    ] = UNSET
+    r"""A chat attachment no message has carried yet."""
 
     preview_renderable: Annotated[
         OptionalNullable[bool], pydantic.Field(alias="previewRenderable")
@@ -744,6 +1305,7 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
     hide_weburl: Annotated[
         OptionalNullable[bool], pydantic.Field(alias="hideWeburl")
     ] = UNSET
+    r"""True when the record's link in its source system must not be shown or opened (for example a storage console link or a local path). The response still carries webUrl; a client that honours this flag shows no external link for the record (where PipesHub can show the record itself, the client may offer that instead). Absent or false: the link may be shown."""
 
     is_internal: Annotated[
         OptionalNullable[bool], pydantic.Field(alias="isInternal")
@@ -753,6 +1315,11 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
         OptionalNullable[bool], pydantic.Field(alias="isPlaceholder")
     ] = UNSET
     r"""True for placeholder/stub records standing in for an out-of-scope ancestor (rendered read-only, no content actions; excluded from search and indexing)."""
+
+    edition_fields: Annotated[
+        OptionalNullable[Dict[str, Any]], pydantic.Field(alias="editionFields")
+    ] = UNSET
+    r"""Fields an edition read of the item at its source, by the edition's own keys; absent when it read none."""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
@@ -770,6 +1337,9 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
                 "uploadSourceCreatedAtTimestamp",
                 "uploadSourceLastModifiedTimestamp",
                 "uploadSourceTimestampOrigin",
+                "sourceVersionTimestamp",
+                "statedDocumentDate",
+                "statedDocumentDateVia",
                 "isLatestVersion",
                 "lastSyncTimestamp",
                 "lastIndexTimestamp",
@@ -785,14 +1355,25 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
                 "parsingStatus",
                 "hasIndexedCopy",
                 "reason",
+                "indexingNote",
                 "deletedByUserId",
                 "restoredAtTimestamp",
                 "isDirty",
                 "md5Checksum",
                 "virtualRecordId",
                 "contentRev",
+                "contentState",
+                "parseNowStatus",
+                "parseNowRev",
+                "parseNowReason",
+                "parseNowAt",
                 "summaryDocumentId",
                 "storageDocumentId",
+                "uploaderUserId",
+                "uploaderKind",
+                "uploaderAgentKey",
+                "uploadConversationId",
+                "awaitingSend",
                 "previewRenderable",
                 "isShared",
                 "isDependentNode",
@@ -800,6 +1381,7 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
                 "hideWeburl",
                 "isInternal",
                 "isPlaceholder",
+                "editionFields",
             ]
         )
         nullable_fields = set(
@@ -813,6 +1395,9 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
                 "uploadedBy",
                 "uploadSourceCreatedAtTimestamp",
                 "uploadSourceLastModifiedTimestamp",
+                "sourceVersionTimestamp",
+                "statedDocumentDate",
+                "statedDocumentDateVia",
                 "isLatestVersion",
                 "lastSyncTimestamp",
                 "lastEntityExtractionTimestamp",
@@ -823,6 +1408,7 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
                 "retryNotBefore",
                 "parsingStatus",
                 "reason",
+                "indexingNote",
                 "deletedByUserId",
                 "restoredAtTimestamp",
                 "isDirty",
@@ -832,8 +1418,18 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
                 "md5Checksum",
                 "virtualRecordId",
                 "contentRev",
+                "contentState",
+                "parseNowStatus",
+                "parseNowRev",
+                "parseNowReason",
+                "parseNowAt",
                 "summaryDocumentId",
                 "storageDocumentId",
+                "uploaderUserId",
+                "uploaderKind",
+                "uploaderAgentKey",
+                "uploadConversationId",
+                "awaitingSend",
                 "webUrl",
                 "previewRenderable",
                 "isShared",
@@ -842,6 +1438,7 @@ class GetRecordByIDResponseSchemaRecord(BaseModel):
                 "hideWeburl",
                 "isInternal",
                 "isPlaceholder",
+                "editionFields",
                 "fileRecord",
                 "mailRecord",
                 "ticketRecord",
@@ -1030,6 +1627,32 @@ class GetRecordByIDResponseSchemaPermission(BaseModel):
 class GetRecordByIDResponseSchemaTypedDict(TypedDict):
     r"""Response returned by GET /knowledgeBase/record/{recordId}.
 
+    Record fields respect folder visibility: a record names only the
+    folders the caller may read, and nothing in it depends on a folder the
+    caller cannot open. `parentNodeId` (with its source id
+    `externalParentId`) is the last folder of the caller's trail to the
+    record, as Location shows it, or `null` when the trail has none.
+    `recordGroupId` (with `externalGroupId`), `rootRecordGroupId`,
+    `knowledgeBase` and `folder` are `null` when the caller may not read
+    that node. Every one of these fields is present, `null` when not
+    answered. For a source whose access is set per item,
+    `fileRecord.path` lists the readable folders of the caller's trail,
+    as Location shows them (`/` when there are none, `null` when the
+    trail does not reach the top or the source stores no path, as Google
+    Drive does); a source whose access is set on a whole container (a
+    bucket, a repository, a collection) returns the path as stored.
+    `webUrl` is the source's link only for a source whose links name the
+    item alone (for example Box, Google Drive, Confluence, Jira, Slack) or
+    whose access is set on a whole container; for any other source
+    (OneDrive, SharePoint Online, Dropbox among them) it is the record's
+    own page (`/record/{recordId}`) and `hideWeburl` is `true`; a record
+    that stores no source link has `webUrl` `null` there, still with
+    `hideWeburl` `true`. When access cannot be checked, the parent
+    fields are `null`, and so is `fileRecord.path` for a source whose
+    access is set per item; a source whose access is set on a whole
+    container keeps its stored path, as its path never depends on the
+    caller's access.
+
     For a connected app with a limit, a collection or folder the limit
     leaves out is not named: `knowledgeBase` and `folder` are `null` for
     it, as are the record's own `recordGroupId` (with `externalGroupId`),
@@ -1038,6 +1661,14 @@ class GetRecordByIDResponseSchemaTypedDict(TypedDict):
     check it by, unless the limit covers the record's whole app.
     `fileRecord.path` is `null` unless the limit covers the whole app or
     collection; `webUrl` is kept.
+
+    For a file made in a chat (`recordType` `ARTIFACT`) of which the
+    caller may open only an older version, `record` describes the newest
+    version they may open: `version`, `sizeInBytes`, `mimeType`,
+    `updatedAtTimestamp` and `sourceLastModifiedTimestamp` are that
+    version's (`sizeInBytes` and `mimeType` are `null` when not known),
+    and fields that describe a later version's content or processing are
+    absent.
 
     """
 
@@ -1057,6 +1688,32 @@ class GetRecordByIDResponseSchemaTypedDict(TypedDict):
 class GetRecordByIDResponseSchema(BaseModel):
     r"""Response returned by GET /knowledgeBase/record/{recordId}.
 
+    Record fields respect folder visibility: a record names only the
+    folders the caller may read, and nothing in it depends on a folder the
+    caller cannot open. `parentNodeId` (with its source id
+    `externalParentId`) is the last folder of the caller's trail to the
+    record, as Location shows it, or `null` when the trail has none.
+    `recordGroupId` (with `externalGroupId`), `rootRecordGroupId`,
+    `knowledgeBase` and `folder` are `null` when the caller may not read
+    that node. Every one of these fields is present, `null` when not
+    answered. For a source whose access is set per item,
+    `fileRecord.path` lists the readable folders of the caller's trail,
+    as Location shows them (`/` when there are none, `null` when the
+    trail does not reach the top or the source stores no path, as Google
+    Drive does); a source whose access is set on a whole container (a
+    bucket, a repository, a collection) returns the path as stored.
+    `webUrl` is the source's link only for a source whose links name the
+    item alone (for example Box, Google Drive, Confluence, Jira, Slack) or
+    whose access is set on a whole container; for any other source
+    (OneDrive, SharePoint Online, Dropbox among them) it is the record's
+    own page (`/record/{recordId}`) and `hideWeburl` is `true`; a record
+    that stores no source link has `webUrl` `null` there, still with
+    `hideWeburl` `true`. When access cannot be checked, the parent
+    fields are `null`, and so is `fileRecord.path` for a source whose
+    access is set per item; a source whose access is set on a whole
+    container keeps its stored path, as its path never depends on the
+    caller's access.
+
     For a connected app with a limit, a collection or folder the limit
     leaves out is not named: `knowledgeBase` and `folder` are `null` for
     it, as are the record's own `recordGroupId` (with `externalGroupId`),
@@ -1065,6 +1722,14 @@ class GetRecordByIDResponseSchema(BaseModel):
     check it by, unless the limit covers the record's whole app.
     `fileRecord.path` is `null` unless the limit covers the whole app or
     collection; `webUrl` is kept.
+
+    For a file made in a chat (`recordType` `ARTIFACT`) of which the
+    caller may open only an older version, `record` describes the newest
+    version they may open: `version`, `sizeInBytes`, `mimeType`,
+    `updatedAtTimestamp` and `sourceLastModifiedTimestamp` are that
+    version's (`sizeInBytes` and `mimeType` are `null` when not known),
+    and fields that describe a later version's content or processing are
+    absent.
 
     """
 
@@ -1118,6 +1783,14 @@ class GetRecordByIDResponseSchema(BaseModel):
 
 try:
     FileRecord.model_rebuild()
+except NameError:
+    pass
+try:
+    MailRecord.model_rebuild()
+except NameError:
+    pass
+try:
+    TicketRecord.model_rebuild()
 except NameError:
     pass
 try:

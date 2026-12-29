@@ -39,6 +39,9 @@ class AIModelsProviders(BaseSDK):
         `configuration.defaultReasoningEffort` (or, when that is unset, a
         top-level `defaultReasoningEffort`) holds a valid effort. It is left out
         when no default is stored.
+        - `locality: local` is included on every model of an entry the admin
+        declared local (a model server on this deployment's private network).
+        It is left out otherwise.
         - When no providers of the requested type are configured the endpoint still
         returns HTTP **200** with an empty `models` array — this is **not** an error.
 
@@ -124,7 +127,7 @@ class AIModelsProviders(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):
@@ -167,6 +170,9 @@ class AIModelsProviders(BaseSDK):
         `configuration.defaultReasoningEffort` (or, when that is unset, a
         top-level `defaultReasoningEffort`) holds a valid effort. It is left out
         when no default is stored.
+        - `locality: local` is included on every model of an entry the admin
+        declared local (a model server on this deployment's private network).
+        It is left out otherwise.
         - When no providers of the requested type are configured the endpoint still
         returns HTTP **200** with an empty `models` array — this is **not** an error.
 
@@ -252,7 +258,7 @@ class AIModelsProviders(BaseSDK):
         if utils.match_response(http_res, ["400", "401", "403"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
-        if utils.match_response(http_res, "500", "application/json"):
+        if utils.match_response(http_res, ["500", "503"], "application/json"):
             response_data = unmarshal_json_response(errors.ErrorResponseData, http_res)
             raise errors.ErrorResponse(response_data, http_res)
         if utils.match_response(http_res, "4XX", "*"):

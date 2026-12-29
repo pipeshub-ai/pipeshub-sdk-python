@@ -5,40 +5,20 @@ from .knowledgelimit import KnowledgeLimit, KnowledgeLimitTypedDict
 from pipeshub_sdk.types import BaseModel, UNSET_SENTINEL
 import pydantic
 from pydantic import model_serializer
-from typing import List, Literal, Optional, Union
-from typing_extensions import Annotated, NotRequired, TypeAliasType, TypedDict
+from typing import List, Literal, Optional
+from typing_extensions import Annotated, NotRequired, TypedDict
 
 
-ExpiryDaysNever = Literal["never",]
-
-
-ExpiryDaysEnum = Literal[
+ExpiryDays = Literal[
+    7,
     30,
     90,
     365,
 ]
-
-
-ExpiryDaysTypedDict = TypeAliasType(
-    "ExpiryDaysTypedDict", Union[ExpiryDaysEnum, ExpiryDaysNever]
-)
-r"""Token lifetime. Defaults to `30` if omitted — a token minted
-without an explicit choice shouldn't default to the longest
-lifetime. `\"never\"` is stored as a ~100-year expiry (the
-underlying schema field is required and TTL-indexed, so there's
-no literal null option). Any other value, including `null` and the
-string `\"30\"`, is a `400` validation error.
-
-"""
-
-
-ExpiryDays = TypeAliasType("ExpiryDays", Union[ExpiryDaysEnum, ExpiryDaysNever])
-r"""Token lifetime. Defaults to `30` if omitted — a token minted
-without an explicit choice shouldn't default to the longest
-lifetime. `\"never\"` is stored as a ~100-year expiry (the
-underlying schema field is required and TTL-indexed, so there's
-no literal null option). Any other value, including `null` and the
-string `\"30\"`, is a `400` validation error.
+r"""Token lifetime in days. Defaults to `30` if omitted. Any other
+value, including `\"never\"`, `null` and the string `\"30\"`, is a
+`400` validation error. Tokens created earlier keep the
+expiry they were issued with.
 
 """
 
@@ -52,18 +32,18 @@ class CreatePatRequestTypedDict(TypedDict):
     name: str
     r"""Label to help you recognize the token later"""
     scopes: NotRequired[List[str]]
-    r"""Scopes to grant, validated against the org's configured `MCP_SCOPES`
-    (not the full role-aware OAuth-app scope set). Defaults to every
-    scope in `MCP_SCOPES` if omitted.
+    r"""Scopes to grant. Each must be one an OAuth app registered by the
+    caller may carry (admin-only scopes for org admins only), and not a
+    scope from the stock `MCP_SCOPES` list that the instance's
+    `MCP_SCOPES` leaves out. Defaults to the instance's `MCP_SCOPES`,
+    cut to those, if omitted.
 
     """
-    expiry_days: NotRequired[ExpiryDaysTypedDict]
-    r"""Token lifetime. Defaults to `30` if omitted — a token minted
-    without an explicit choice shouldn't default to the longest
-    lifetime. `\"never\"` is stored as a ~100-year expiry (the
-    underlying schema field is required and TTL-indexed, so there's
-    no literal null option). Any other value, including `null` and the
-    string `\"30\"`, is a `400` validation error.
+    expiry_days: NotRequired[ExpiryDays]
+    r"""Token lifetime in days. Defaults to `30` if omitted. Any other
+    value, including `\"never\"`, `null` and the string `\"30\"`, is a
+    `400` validation error. Tokens created earlier keep the
+    expiry they were issued with.
 
     """
     knowledge_limit: NotRequired[KnowledgeLimitTypedDict]
@@ -72,7 +52,10 @@ class CreatePatRequestTypedDict(TypedDict):
     token's by its owner. Search, chat, agent chat and every record read by
     id stay inside it, and inside the connecting user's own permissions.
     Omit it for everything the user can see. Sent, it must name at least one id and at
-    most 50 in all, since it is signed into every token the app gets.
+    most 50 in all, since it is signed into every token the app gets. A
+    personal access token's owner can change its limit later with
+    `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+    signed one, is then what the token can reach.
 
     """
 
@@ -87,21 +70,21 @@ class CreatePatRequest(BaseModel):
     r"""Label to help you recognize the token later"""
 
     scopes: Optional[List[str]] = None
-    r"""Scopes to grant, validated against the org's configured `MCP_SCOPES`
-    (not the full role-aware OAuth-app scope set). Defaults to every
-    scope in `MCP_SCOPES` if omitted.
+    r"""Scopes to grant. Each must be one an OAuth app registered by the
+    caller may carry (admin-only scopes for org admins only), and not a
+    scope from the stock `MCP_SCOPES` list that the instance's
+    `MCP_SCOPES` leaves out. Defaults to the instance's `MCP_SCOPES`,
+    cut to those, if omitted.
 
     """
 
     expiry_days: Annotated[Optional[ExpiryDays], pydantic.Field(alias="expiryDays")] = (
-        None
+        30
     )
-    r"""Token lifetime. Defaults to `30` if omitted — a token minted
-    without an explicit choice shouldn't default to the longest
-    lifetime. `\"never\"` is stored as a ~100-year expiry (the
-    underlying schema field is required and TTL-indexed, so there's
-    no literal null option). Any other value, including `null` and the
-    string `\"30\"`, is a `400` validation error.
+    r"""Token lifetime in days. Defaults to `30` if omitted. Any other
+    value, including `\"never\"`, `null` and the string `\"30\"`, is a
+    `400` validation error. Tokens created earlier keep the
+    expiry they were issued with.
 
     """
 
@@ -113,7 +96,10 @@ class CreatePatRequest(BaseModel):
     token's by its owner. Search, chat, agent chat and every record read by
     id stay inside it, and inside the connecting user's own permissions.
     Omit it for everything the user can see. Sent, it must name at least one id and at
-    most 50 in all, since it is signed into every token the app gets.
+    most 50 in all, since it is signed into every token the app gets. A
+    personal access token's owner can change its limit later with
+    `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+    signed one, is then what the token can reach.
 
     """
 

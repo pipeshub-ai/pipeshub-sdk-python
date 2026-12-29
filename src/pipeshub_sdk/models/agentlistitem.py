@@ -151,6 +151,8 @@ class AgentListItemTypedDict(TypedDict):
     r"""How the user can access this agent."""
     rev: NotRequired[str]
     r"""Backend document revision token."""
+    org_id: NotRequired[str]
+    r"""ID of the organization the agent belongs to."""
     description: NotRequired[Nullable[str]]
     r"""Short human-readable description of the agent."""
     instructions: NotRequired[Nullable[str]]
@@ -287,6 +289,9 @@ class AgentListItem(BaseModel):
     rev: Annotated[Optional[str], pydantic.Field(alias="_rev")] = None
     r"""Backend document revision token."""
 
+    org_id: Annotated[Optional[str], pydantic.Field(alias="orgId")] = None
+    r"""ID of the organization the agent belongs to."""
+
     description: OptionalNullable[str] = UNSET
     r"""Short human-readable description of the agent."""
 
@@ -364,6 +369,7 @@ class AgentListItem(BaseModel):
         optional_fields = set(
             [
                 "_rev",
+                "orgId",
                 "description",
                 "instructions",
                 "serviceAccountUserId",

@@ -126,6 +126,100 @@ class KnowledgeHubNodePermission(BaseModel):
     can_delete: Annotated[bool, pydantic.Field(alias="canDelete")]
 
 
+class KnowledgeHubNodeAuthorTypedDict(TypedDict):
+    r"""Who wrote the record. Record rows only; `null` or absent for apps, groups and folders, and when no author is known."""
+
+    id: str
+    r"""User or person node id."""
+    is_current_user: bool
+    r"""True when the person is you."""
+    name: NotRequired[Nullable[str]]
+
+
+class KnowledgeHubNodeAuthor(BaseModel):
+    r"""Who wrote the record. Record rows only; `null` or absent for apps, groups and folders, and when no author is known."""
+
+    id: str
+    r"""User or person node id."""
+
+    is_current_user: Annotated[bool, pydantic.Field(alias="isCurrentUser")]
+    r"""True when the person is you."""
+
+    name: OptionalNullable[str] = UNSET
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["name"])
+        nullable_fields = set(["name"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
+
+            if val != UNSET_SENTINEL:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
+                    m[k] = val
+
+        return m
+
+
+class KnowledgeHubNodeLastModifiedByTypedDict(TypedDict):
+    r"""Who last changed the record. Record rows only; `null` or absent otherwise."""
+
+    id: str
+    r"""User or person node id."""
+    is_current_user: bool
+    r"""True when the person is you."""
+    name: NotRequired[Nullable[str]]
+
+
+class KnowledgeHubNodeLastModifiedBy(BaseModel):
+    r"""Who last changed the record. Record rows only; `null` or absent otherwise."""
+
+    id: str
+    r"""User or person node id."""
+
+    is_current_user: Annotated[bool, pydantic.Field(alias="isCurrentUser")]
+    r"""True when the person is you."""
+
+    name: OptionalNullable[str] = UNSET
+
+    @model_serializer(mode="wrap")
+    def serialize_model(self, handler):
+        optional_fields = set(["name"])
+        nullable_fields = set(["name"])
+        serialized = handler(self)
+        m = {}
+
+        for n, f in type(self).model_fields.items():
+            k = f.alias or n
+            val = serialized.get(k, serialized.get(n))
+            is_nullable_and_explicitly_set = (
+                k in nullable_fields
+                and (self.__pydantic_fields_set__.intersection({n}))  # pylint: disable=no-member
+            )
+
+            if val != UNSET_SENTINEL:
+                if (
+                    val is not None
+                    or k not in optional_fields
+                    or is_nullable_and_explicitly_set
+                ):
+                    m[k] = val
+
+        return m
+
+
 class KnowledgeHubNodeTypedDict(TypedDict):
     r"""One element of `items`. The live API keeps keys stable and sets
     inapplicable values to JSON `null` (not omitted).
@@ -158,6 +252,12 @@ class KnowledgeHubNodeTypedDict(TypedDict):
     r"""Indexing status when `nodeType` is `record`; otherwise `null`."""
     reason: Nullable[str]
     r"""Failure or status reason when set; otherwise `null`."""
+    uploaded_by: Nullable[str]
+    r"""User id of the person who added a collection item; `null` when the item records none (connector items, apps)."""
+    embed_done: Nullable[int]
+    r"""Vector points written so far (one per chunk or image). Set only while `indexingStatus` is `IN_PROGRESS` and the record is embedding; `null` for every other status. Never greater than `embedTotal`."""
+    embed_total: Nullable[int]
+    r"""Distinct vector points the record needs (one per chunk or image). Set only while `indexingStatus` is `IN_PROGRESS` and the record is embedding; `null` for every other status. `embedDone` and `embedTotal` are both set or both `null`."""
     is_internal: bool
     r"""True for internal/system nodes that do not originate from a source."""
     is_placeholder: bool
@@ -188,6 +288,10 @@ class KnowledgeHubNodeTypedDict(TypedDict):
     replaced, never named.
 
     """
+    author: NotRequired[Nullable[KnowledgeHubNodeAuthorTypedDict]]
+    r"""Who wrote the record. Record rows only; `null` or absent for apps, groups and folders, and when no author is known."""
+    last_modified_by: NotRequired[Nullable[KnowledgeHubNodeLastModifiedByTypedDict]]
+    r"""Who last changed the record. Record rows only; `null` or absent otherwise."""
 
 
 class KnowledgeHubNode(BaseModel):
@@ -232,6 +336,15 @@ class KnowledgeHubNode(BaseModel):
 
     reason: Nullable[str]
     r"""Failure or status reason when set; otherwise `null`."""
+
+    uploaded_by: Annotated[Nullable[str], pydantic.Field(alias="uploadedBy")]
+    r"""User id of the person who added a collection item; `null` when the item records none (connector items, apps)."""
+
+    embed_done: Annotated[Nullable[int], pydantic.Field(alias="embedDone")]
+    r"""Vector points written so far (one per chunk or image). Set only while `indexingStatus` is `IN_PROGRESS` and the record is embedding; `null` for every other status. Never greater than `embedTotal`."""
+
+    embed_total: Annotated[Nullable[int], pydantic.Field(alias="embedTotal")]
+    r"""Distinct vector points the record needs (one per chunk or image). Set only while `indexingStatus` is `IN_PROGRESS` and the record is embedding; `null` for every other status. `embedDone` and `embedTotal` are both set or both `null`."""
 
     is_internal: Annotated[bool, pydantic.Field(alias="isInternal")]
     r"""True for internal/system nodes that do not originate from a source."""
@@ -278,9 +391,18 @@ class KnowledgeHubNode(BaseModel):
 
     """
 
+    author: OptionalNullable[KnowledgeHubNodeAuthor] = UNSET
+    r"""Who wrote the record. Record rows only; `null` or absent for apps, groups and folders, and when no author is known."""
+
+    last_modified_by: Annotated[
+        OptionalNullable[KnowledgeHubNodeLastModifiedBy],
+        pydantic.Field(alias="lastModifiedBy"),
+    ] = UNSET
+    r"""Who last changed the record. Record rows only; `null` or absent otherwise."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
-        optional_fields = set(["parent"])
+        optional_fields = set(["parent", "author", "lastModifiedBy"])
         nullable_fields = set(
             [
                 "parentId",
@@ -291,6 +413,9 @@ class KnowledgeHubNode(BaseModel):
                 "recordGroupType",
                 "indexingStatus",
                 "reason",
+                "uploadedBy",
+                "embedDone",
+                "embedTotal",
                 "sizeInBytes",
                 "mimeType",
                 "extension",
@@ -298,6 +423,8 @@ class KnowledgeHubNode(BaseModel):
                 "previewRenderable",
                 "permission",
                 "sharingStatus",
+                "author",
+                "lastModifiedBy",
             ]
         )
         serialized = handler(self)
@@ -328,6 +455,14 @@ except NameError:
     pass
 try:
     KnowledgeHubNodePermission.model_rebuild()
+except NameError:
+    pass
+try:
+    KnowledgeHubNodeAuthor.model_rebuild()
+except NameError:
+    pass
+try:
+    KnowledgeHubNodeLastModifiedBy.model_rebuild()
 except NameError:
     pass
 try:

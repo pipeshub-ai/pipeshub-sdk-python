@@ -40,6 +40,7 @@ class OAuthBearerTokenError(PipeshubError):
         raw_response: httpx.Response,
         body: Optional[str] = None,
     ):
-        message = body or raw_response.text
+        fallback = body or raw_response.text
+        message = str(data.error_description) or fallback
         super().__init__(message, raw_response, body)
         object.__setattr__(self, "data", data)

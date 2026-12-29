@@ -50,6 +50,8 @@ class OAuthAppResponseTypedDict(TypedDict):
     r"""Access token lifetime in seconds"""
     refresh_token_lifetime: int
     r"""Refresh token lifetime in seconds"""
+    created_by: str
+    r"""Id of the user who registered the app and manages it. When that user is deleted, the admin who deleted them."""
     created_at: datetime
     r"""Creation timestamp"""
     updated_at: datetime
@@ -68,7 +70,10 @@ class OAuthAppResponseTypedDict(TypedDict):
     token's by its owner. Search, chat, agent chat and every record read by
     id stay inside it, and inside the connecting user's own permissions.
     Omit it for everything the user can see. Sent, it must name at least one id and at
-    most 50 in all, since it is signed into every token the app gets.
+    most 50 in all, since it is signed into every token the app gets. A
+    personal access token's owner can change its limit later with
+    `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+    signed one, is then what the token can reach.
 
     """
     token_identity_user_id: NotRequired[str]
@@ -80,6 +85,10 @@ class OAuthAppResponseTypedDict(TypedDict):
     still has to move.
 
     """
+    created_by_name: NotRequired[str]
+    r"""Full name of `createdBy`. Only on an org admin's `GET /oauth-clients`."""
+    created_by_email: NotRequired[str]
+    r"""Email address of `createdBy`. Only on an org admin's `GET /oauth-clients`."""
 
 
 class OAuthAppResponse(BaseModel):
@@ -122,6 +131,9 @@ class OAuthAppResponse(BaseModel):
     refresh_token_lifetime: Annotated[int, pydantic.Field(alias="refreshTokenLifetime")]
     r"""Refresh token lifetime in seconds"""
 
+    created_by: Annotated[str, pydantic.Field(alias="createdBy")]
+    r"""Id of the user who registered the app and manages it. When that user is deleted, the admin who deleted them."""
+
     created_at: Annotated[datetime, pydantic.Field(alias="createdAt")]
     r"""Creation timestamp"""
 
@@ -152,7 +164,10 @@ class OAuthAppResponse(BaseModel):
     token's by its owner. Search, chat, agent chat and every record read by
     id stay inside it, and inside the connecting user's own permissions.
     Omit it for everything the user can see. Sent, it must name at least one id and at
-    most 50 in all, since it is signed into every token the app gets.
+    most 50 in all, since it is signed into every token the app gets. A
+    personal access token's owner can change its limit later with
+    `PATCH /personal-access-tokens/{tokenId}`; the stored limit, not the
+    signed one, is then what the token can reach.
 
     """
 
@@ -168,6 +183,16 @@ class OAuthAppResponse(BaseModel):
 
     """
 
+    created_by_name: Annotated[Optional[str], pydantic.Field(alias="createdByName")] = (
+        None
+    )
+    r"""Full name of `createdBy`. Only on an org admin's `GET /oauth-clients`."""
+
+    created_by_email: Annotated[
+        Optional[str], pydantic.Field(alias="createdByEmail")
+    ] = None
+    r"""Email address of `createdBy`. Only on an org admin's `GET /oauth-clients`."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -178,6 +203,8 @@ class OAuthAppResponse(BaseModel):
                 "termsOfServiceUrl",
                 "knowledgeLimit",
                 "tokenIdentityUserId",
+                "createdByName",
+                "createdByEmail",
             ]
         )
         serialized = handler(self)

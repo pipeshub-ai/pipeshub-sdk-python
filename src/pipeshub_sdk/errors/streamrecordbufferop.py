@@ -14,8 +14,8 @@ StreamRecordBufferInternalServerErrorUnion = TypeAliasType(
     "StreamRecordBufferInternalServerErrorUnion",
     Union[StreamRecordErrorResponseData, ErrorResponseData],
 )
-r"""Internal streaming failure, downstream conversion failure, or connector/backend
-error proxied by the gateway.
+r"""Internal streaming failure, downstream conversion failure, or a 500 answered by the
+connector service and relayed by the gateway.
 
 
 A JSON body larger than 10 MB, or a form-encoded body larger than 100 KB or with more than 1000 fields, is answered `413` by the app-wide body parsers instead, also before authentication.
@@ -25,8 +25,8 @@ A JSON body larger than 10 MB, or a form-encoded body larger than 100 KB or with
 
 @dataclass(unsafe_hash=True)
 class StreamRecordBufferInternalServerError(PipeshubError):
-    r"""Internal streaming failure, downstream conversion failure, or connector/backend
-    error proxied by the gateway.
+    r"""Internal streaming failure, downstream conversion failure, or a 500 answered by the
+    connector service and relayed by the gateway.
 
 
     A JSON body larger than 10 MB, or a form-encoded body larger than 100 KB or with more than 1000 fields, is answered `413` by the app-wide body parsers instead, also before authentication.
@@ -49,20 +49,14 @@ class StreamRecordBufferInternalServerError(PipeshubError):
 ForbiddenUnion = TypeAliasType(
     "ForbiddenUnion", Union[ErrorResponseData, StreamRecordErrorResponseData]
 )
-r"""Forbidden. Returned when the OAuth token is missing the required `kb:read` scope
-(`ErrorResponse`), or as `{\"error\": \"You do not have permission to access this record\"}`
-when the caller has no access to the record or the record is in the trash.
+r"""Forbidden. Returned when the OAuth token is missing the required `kb:read` scope.
 
 """
 
 
 @dataclass(unsafe_hash=True)
 class Forbidden(PipeshubError):
-    r"""Forbidden. Returned when the OAuth token is missing the required `kb:read` scope
-    (`ErrorResponse`), or as `{\"error\": \"You do not have permission to access this record\"}`
-    when the caller has no access to the record or the record is in the trash.
-
-    """
+    r"""Forbidden. Returned when the OAuth token is missing the required `kb:read` scope."""
 
     data: ForbiddenUnion = field(hash=False)
 

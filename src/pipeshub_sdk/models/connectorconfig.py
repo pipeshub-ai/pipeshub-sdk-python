@@ -27,11 +27,10 @@ class ConnectorConfigTypedDict(TypedDict):
     auth_type: NotRequired[Nullable[str]]
     r"""Authentication method chosen when the instance was created"""
     scope: NotRequired[ConnectorScope]
-    r"""Scope determines visibility and access control for connectors:<br>
-    <ul>
-    <li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-    <li><code>personal</code> - Private to the creating user only</li>
-    </ul>
+    r"""Scope determines visibility and access control for connectors:
+
+    - `team` - Available to all users in the organization (admin-only creation)
+    - `personal` - Private to the creating user only
 
     """
     created_by: NotRequired[Nullable[str]]
@@ -73,11 +72,10 @@ class ConnectorConfig(BaseModel):
     r"""Authentication method chosen when the instance was created"""
 
     scope: Optional[ConnectorScope] = None
-    r"""Scope determines visibility and access control for connectors:<br>
-    <ul>
-    <li><code>team</code> - Available to all users in the organization (admin-only creation)</li>
-    <li><code>personal</code> - Private to the creating user only</li>
-    </ul>
+    r"""Scope determines visibility and access control for connectors:
+
+    - `team` - Available to all users in the organization (admin-only creation)
+    - `personal` - Private to the creating user only
 
     """
 
