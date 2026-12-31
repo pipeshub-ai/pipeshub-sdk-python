@@ -22,3 +22,4 @@ value: PeopleFilterClauseRole = "assignee"
 - `"lead"`
 - `"mentioned"`
 - `"involved"`
+- `"commenter"`

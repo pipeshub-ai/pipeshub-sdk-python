@@ -20,6 +20,7 @@ KnowledgeAccessLimit = Union[
     Literal[
         "CREATOR",
         "ORG",
+        "NONE",
     ],
     UnrecognizedStr,
 ]

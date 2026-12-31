@@ -1,19 +1,19 @@
 lockVersion: 2.0.0
 id: 086dcfb9-75aa-430a-bc0b-1f4d5b0a89bd
 management:
-  docChecksum: fb596f5f1e258ad049a66baa46fd00d4
+  docChecksum: 6a3d1605989c797ee93b55b776ab5f4e
   docVersion: 2.0.0
   speakeasyVersion: 1.801.0
   generationVersion: 2.946.0
-  releaseVersion: 3.0.0
-  configChecksum: e6f6ea867cdd7cdefc431445a0bd61e1
+  releaseVersion: 3.0.1
+  configChecksum: d1628877ac09fa50179f5babbfdee69d
   repoURL: https://github.com/pipeshub-ai/pipeshub-sdk-python
   installationURL: https://github.com/pipeshub-ai/pipeshub-sdk-python.git
   published: true
 persistentEdits:
-  generation_id: b9a3fc49-2124-4480-a5c2-07f783f13bd5
-  pristine_commit_hash: f4ab6432265b1f420c7a5fecee8809f6b667431f
-  pristine_tree_hash: b703ed83932c8547907af43285947b3e4d4e794f
+  generation_id: c8ba2994-6dc6-4c56-a635-cc5b73824d95
+  pristine_commit_hash: e45723a42210cf2848752d7846a01a369665b040
+  pristine_tree_hash: e7f904c3823346cfb688626289223f1999303258
 features:
   python:
     additionalDependencies: 1.1.0
@@ -908,8 +908,8 @@ trackedFiles:
     pristine_git_object: ce98babafc801c6ef1d8abd2d07931dff61b66a7
   docs/models/appliedfiltersrole.md:
     id: 933d28408ea6
-    last_write_checksum: sha1:ebf6114bdd73dc450b15727b2960fa211ecbac35
-    pristine_git_object: 1da84ade4d379c79b86cdea4a5b5b505ff1d478c
+    last_write_checksum: sha1:45f679d5c6916324345d98d52e501da453a1e504
+    pristine_git_object: 8da3e21676e6be1a2741331d9cf50a249ac8711a
   docs/models/appliedpermission.md:
     id: eb1e5faab003
     last_write_checksum: sha1:4be9a2f607bca9bb4e29b8afbc72887f265682a8
@@ -1196,12 +1196,12 @@ trackedFiles:
     pristine_git_object: 73360bcd4a65af2d25b8cc900d6118c6989d7ff0
   docs/models/connectorinstance.md:
     id: 63b11c2b1cc9
-    last_write_checksum: sha1:2cef361d27ba97dd4163f5b0d7d6aee8a1e6b476
-    pristine_git_object: 222f95c82c32f320436752d195a12ce0252f366d
+    last_write_checksum: sha1:319e1c5dd990139650e89603f61eaf6c4c00c91f
+    pristine_git_object: c6d7024958c48b692fcb034313b7144612a94db5
   docs/models/connectorinstanceaccesslimit.md:
     id: c47b8a0568b0
-    last_write_checksum: sha1:791e32bf382ec37b93a6a3406373f63faa8d0dae
-    pristine_git_object: 99bf64877d3577e0ce24b5718df125a51b3cfcc1
+    last_write_checksum: sha1:6336015a1c61feff3c679411f99a505888c2a474
+    pristine_git_object: 0566e6e997e820bb0aa8bc42b819705ff2a46cca
   docs/models/connectorinstancelistscope.md:
     id: 1e852b366eb9
     last_write_checksum: sha1:1bb393c01a14b30aebc63c03a6ec8b1a161941af
@@ -2268,8 +2268,8 @@ trackedFiles:
     pristine_git_object: 8a513f1f6dccde33928b333c4b6e54a9f91b4be0
   docs/models/getavailablemodelsbytypemodel.md:
     id: b85496eb8f2d
-    last_write_checksum: sha1:ba62347dc6f013dae5b1c1ee4ba38b545b703538
-    pristine_git_object: 696c70f1b997da232d4299f3be087f50f3cc8163
+    last_write_checksum: sha1:4ef8f1df3551825ac77870d0be964e7b594b1e0b
+    pristine_git_object: 0b802ad76a1c81d7368934b222a06c7737f5d965
   docs/models/getavailablemodelsbytyperequest.md:
     id: d10c2ff05158
     last_write_checksum: sha1:4a462650dc394e66cf555cbe06d936aee96c930c
@@ -2820,8 +2820,8 @@ trackedFiles:
     pristine_git_object: 7680e0bb5e25808b7aa655828b91142bb302305c
   docs/models/knowledgeaccesslimit.md:
     id: 92133344498a
-    last_write_checksum: sha1:f1766f9cfa7acc545650a27afb5c43173ed886aa
-    pristine_git_object: 7977747f59aba88d64aa24724af15775e7391b27
+    last_write_checksum: sha1:a0411b042ae531fde80f3e10a2a4ec6f1f032d32
+    pristine_git_object: 86ed85f35092856890fda860b650c249a43930ff
   docs/models/knowledgebasecreateresponse.md:
     id: 46bdb3fa710d
     last_write_checksum: sha1:24a0d16ac1936f2d4c96745aa07496f1dd1dae80
@@ -3164,8 +3164,8 @@ trackedFiles:
     pristine_git_object: 426cc7c4a9bedc127738191a5205cd869ad72b77
   docs/models/model.md:
     id: 66e0236ac289
-    last_write_checksum: sha1:84760d2b3ac07edb945c71c693ffa13d852df188
-    pristine_git_object: 719876d4086f05ec64d14eac8ccc759618269001
+    last_write_checksum: sha1:885ecdc89a5fd7ff7c6d5bb4fb2ce86787c725b9
+    pristine_git_object: e3ee4d0315269172f2b49ee1e1362a58426c8c22
   docs/models/modeldefaultreasoningeffort.md:
     id: 2239ffee43ca
     last_write_checksum: sha1:e60795891b5963b0a6e73a054a966f9dd723baf7
@@ -3416,8 +3416,8 @@ trackedFiles:
     pristine_git_object: 308d1ac96ce23586e183424e650ac2ee74a5375b
   docs/models/peoplefilterclauserole.md:
     id: bbc959735a5e
-    last_write_checksum: sha1:892f698c75fb58d2d22f0dbfd1d57e86356d8b70
-    pristine_git_object: d82dfadeadc25fcade6edbc9d2f8235be70798cb
+    last_write_checksum: sha1:fd516c1969217933ac3eb3af680ca27fc32c6693
+    pristine_git_object: 05fded2bd7560cdac67e74dcbec4d36a03f094fc
   docs/models/percent.md:
     id: 44b0da2e3e60
     last_write_checksum: sha1:064e51003f8fecb8e66fd8de308431e8c551fe25
@@ -4656,8 +4656,8 @@ trackedFiles:
     pristine_git_object: 9c5bface6af2244fb8d382d9944789199418a706
   docs/sdks/aimodelsproviders/README.md:
     id: d14e57812303
-    last_write_checksum: sha1:7fe3248574d48fa49d863ec707a6c5b131518b31
-    pristine_git_object: 3e79b657a57bb1d8797e05315eb5c0dd51b957e1
+    last_write_checksum: sha1:003c306dd348d849493dacbc76ed3c676ee0c986
+    pristine_git_object: 4f880bd9f35b6540cac25625ac80000f40d83a13
   docs/sdks/connector/README.md:
     id: a727a19d7993
     last_write_checksum: sha1:a28dd679bbe3fe26076cd497a36028bec93db495
@@ -4700,16 +4700,16 @@ trackedFiles:
     pristine_git_object: df69bdb2d8d1594865d7296adbaa48ddb9760965
   docs/sdks/oauthapps/README.md:
     id: 7f4db71dc474
-    last_write_checksum: sha1:b78e2e3e39e14d5687448fa654ed2b2b0c654557
-    pristine_git_object: ef8f4bcb7711228a24a515a0d564d71298dcd8d9
+    last_write_checksum: sha1:8820d43c1dcfefe4d6dcb7c6c2341b5c65361ba9
+    pristine_git_object: 1c27ed35c93de7dc0cdf1b9e4e2018e652f3cfe9
   docs/sdks/oauthconfiguration/README.md:
     id: 57dbf4d2118c
     last_write_checksum: sha1:0e9c9d484c3393bae3005504975ea52d80c5c254
     pristine_git_object: d0e1904b5b2bde32030d9d1d4e7419895e020596
   docs/sdks/oauthprovider/README.md:
     id: 878df433f726
-    last_write_checksum: sha1:0d0ed97ce94feb9034c930c86c1cc504c9c4af0b
-    pristine_git_object: b85b56213323371e2e7ad422b0ebac3088556d8d
+    last_write_checksum: sha1:7d4212210d965d32c667df05ae8e0fe91fedabbe
+    pristine_git_object: dffc3f74248cf08a6ce86fc2cf5723a7206a9b89
   docs/sdks/openidconnect/README.md:
     id: 9a8fb62be98c
     last_write_checksum: sha1:05bf050b4c93625ca704de2361b4feb0c1c0d250
@@ -4748,8 +4748,8 @@ trackedFiles:
     pristine_git_object: 5c7db5d68bbec1a58b42c1a9f399f1e26256eb90
   pyproject.toml:
     id: 5d07e7d72637
-    last_write_checksum: sha1:aa670caca0e54fd205cccad4e26f3a58bef45411
-    pristine_git_object: 36afc152e7f0ffb17a2261bc0b3449713d0591b3
+    last_write_checksum: sha1:3138ec701b96e8d7f61261279111af41a1c3b9a6
+    pristine_git_object: d0245bc3757a49a3f40db14dc189201c5374b972
   scripts/prepare_readme.py:
     id: e0c5957a6035
     last_write_checksum: sha1:01ed17d63607a8ce49af656e4736e2e473a3d3f9
@@ -4784,16 +4784,16 @@ trackedFiles:
     pristine_git_object: cc66ede383a0ae94f1f7d60be65842788353de43
   src/pipeshub_sdk/_version.py:
     id: 20bd59c1a945
-    last_write_checksum: sha1:2ff1382853bc9adf19c700fb464c98f542b6cf4b
-    pristine_git_object: 6c28cef7733fab24a05916669a7b931849be3fd6
+    last_write_checksum: sha1:fd1bd32cf7ea5b8a8107520b53062089bd9d5319
+    pristine_git_object: d271524b6193fd8db4f03a21629b77877af45103
   src/pipeshub_sdk/agents.py:
     id: f6d3d4a5fc8b
     last_write_checksum: sha1:6f48a76721be7cfbc3a84a8c29f50e3386807457
     pristine_git_object: 0afa2fbfbf572a2587e1f273ac6e0b8175007d94
   src/pipeshub_sdk/ai_models_providers.py:
     id: ef1a14200e64
-    last_write_checksum: sha1:9726e538b0c80ea9e7972bac9500ec078edc5f36
-    pristine_git_object: b3e69f12fe0adef02a90655f138755e4108936dc
+    last_write_checksum: sha1:8cd4f86cb8c6546be9719804a82c13066123a6de
+    pristine_git_object: 18fe1b092008bf7238c4cbc8b5ec11b0577f4c6f
   src/pipeshub_sdk/basesdk.py:
     id: 9b1d9ba07968
     last_write_checksum: sha1:7afb676324c2b1de85216a920b9e2da5c0f970ac
@@ -5016,8 +5016,8 @@ trackedFiles:
     pristine_git_object: e0b23f948957afbb61ba85193d47fac0f92692f4
   src/pipeshub_sdk/models/agent.py:
     id: 4af74ce5fd33
-    last_write_checksum: sha1:0c84e1a3d20964d7ddffadd5b1fab033895305ec
-    pristine_git_object: 3f8592cfe92ae5b66821794add4d703dd5f7a651
+    last_write_checksum: sha1:2a3565efe0b89d0da2cdab1c0ea738374f9a4afa
+    pristine_git_object: 2d6c988836a55a95ece48dbd2d04b7d0143a99ac
   src/pipeshub_sdk/models/agentaddmessagerequest.py:
     id: ceb449646bdb
     last_write_checksum: sha1:2f1c848fc4da8eb48e7f86b0a0383e1745bd778a
@@ -5264,8 +5264,8 @@ trackedFiles:
     pristine_git_object: 45aba0f63b6087bad19a7d511b42804464335663
   src/pipeshub_sdk/models/appliedfilters.py:
     id: cd90ef339834
-    last_write_checksum: sha1:40ee92d1a385acd40ed0363761c8f0e65457ad09
-    pristine_git_object: a17825890a356209598a2f602702b6638f48958b
+    last_write_checksum: sha1:bd2eb6991996d84c7c55161ffe03e36545264730
+    pristine_git_object: 8920e4bd08cd134f0b39aa1ad013aa508a9859b3
   src/pipeshub_sdk/models/archiveagentconversationop.py:
     id: dea9aa091aef
     last_write_checksum: sha1:999e9f98821b1f1595d7bf99766688271326f9da
@@ -5416,8 +5416,8 @@ trackedFiles:
     pristine_git_object: 0824c2a08d656bd5b68e1411fd35d2b806ed2f20
   src/pipeshub_sdk/models/connectorinstance.py:
     id: 5d1dc798e0ec
-    last_write_checksum: sha1:b6fa8158561482c4e9586cbc55396b82e3b520cb
-    pristine_git_object: be2ae61a3e84318077884f63e2f4078327ee0fca
+    last_write_checksum: sha1:6ba66ef03bb85bc8ed3b9e28d8f859c6f486e749
+    pristine_git_object: 9d28f09dd9e1ecfc118bcc2040eb55b7d8f18205
   src/pipeshub_sdk/models/connectornameenum.py:
     id: 0cdc4ab58873
     last_write_checksum: sha1:4fe33a18ba18a85c324268d8d63454ed1995c7cd
@@ -5724,8 +5724,8 @@ trackedFiles:
     pristine_git_object: 1f1b70d9b5a5913fd25ba32f78a084b3a3882f12
   src/pipeshub_sdk/models/getavailablemodelsbytypeop.py:
     id: 92915d6369ad
-    last_write_checksum: sha1:97b753ebccc940dbdea46752d4bc2485399d99ed
-    pristine_git_object: 76bc565c5c388b728b7d5c0e9820d14d298378e4
+    last_write_checksum: sha1:fb8b5e52a2fa6780555e50bda8169b82950bfba8
+    pristine_git_object: e3e6c16b8af5d4ba5a5f34fe79c3eb144f2de123
   src/pipeshub_sdk/models/getconnectorconfigop.py:
     id: 857891170e9b
     last_write_checksum: sha1:7b50b8b0b2a93ec819b53ded689e086470164e39
@@ -5876,8 +5876,8 @@ trackedFiles:
     pristine_git_object: 27ad8510859a14bbd3df5608f79b2c86298558ac
   src/pipeshub_sdk/models/knowledge.py:
     id: 529627ebd9ee
-    last_write_checksum: sha1:50728a03b7394fd2a1393562971cb96b97bd21c1
-    pristine_git_object: e346ce6cc8de64e57eae9043eea78674074800e1
+    last_write_checksum: sha1:56190874ae59a91dfa974fdc1e56d2d0b783059e
+    pristine_git_object: 01d86b21ccaa16ac4415041a2ab06dbefd613077
   src/pipeshub_sdk/models/knowledgebasecreateresponse.py:
     id: f00e161bd2fd
     last_write_checksum: sha1:ec1a370ee3ff4b9524f3e81400f54213006054ee
@@ -6172,8 +6172,8 @@ trackedFiles:
     pristine_git_object: 48adcd26b2cf184c9380df91e0881c53ae9344ac
   src/pipeshub_sdk/models/peoplefilterclause.py:
     id: 5621f330232e
-    last_write_checksum: sha1:a8923e890384a7ecae07c6ae0125ddb2b0e64131
-    pristine_git_object: ccd9228bd22b12415b57ff2e45d4f13a20d77a1c
+    last_write_checksum: sha1:2c5b0e77224f2d6259a20a116b89c116c35fdec7
+    pristine_git_object: 1d4db6e7f07eb4615ad513f9ef8610374352828a
   src/pipeshub_sdk/models/persistedsemanticsearch.py:
     id: d9fe2e037e62
     last_write_checksum: sha1:c21bb74c832df0dc45d2f62e048dbdb0efbd1a2d
@@ -6708,8 +6708,8 @@ trackedFiles:
     pristine_git_object: 50a18c3e739dafffbb3fbe36240174929c2a79d0
   src/pipeshub_sdk/oauth_apps.py:
     id: a607e4d1f48f
-    last_write_checksum: sha1:d4a968b79f5a46bb81d46d96af8e4cf915cc89b1
-    pristine_git_object: 03b69c082a8464fee964a39afce1ab5e9f2c2cfb
+    last_write_checksum: sha1:38b7ce610d38b74827d32be1e5c3aad67ad1efd1
+    pristine_git_object: 04f93605a064299c3a6d010b97c5977c08d54b37
   src/pipeshub_sdk/oauth_configuration.py:
     id: 81082105b7b0
     last_write_checksum: sha1:9c1ca320de7a7be0aceca72ceea9c900e1d37852
@@ -6740,8 +6740,8 @@ trackedFiles:
     pristine_git_object: 3e38f1a929f7d6b1d6de74604aa87e3d8f010544
   src/pipeshub_sdk/sdk.py:
     id: 9430f0363adf
-    last_write_checksum: sha1:4a59dfeb97b8c94f6f68fd81c4fb1ed8be65bf73
-    pristine_git_object: 934da8e7123667bdca3cf67932cfd22a16bd186f
+    last_write_checksum: sha1:e18dc3de7e33627d6777cd534f3a1c0c37d17092
+    pristine_git_object: 2b1f969c23f4ca6876a3e7e9f7a2952a8cfb0d22
   src/pipeshub_sdk/sdkconfiguration.py:
     id: d503178da5d8
     last_write_checksum: sha1:6042207f66191555094230ec464070be148b54df
@@ -7004,8 +7004,8 @@ examples:
   oauthRevoke:
     speakeasy-default-oauth-revoke:
       requestBody:
-        application/x-www-form-urlencoded: {"token": "<value>"}
-        application/json: {"token": "<value>"}
+        application/x-www-form-urlencoded: {"token": "<token>", "client_id": "<your client ID>", "client_secret": "<your client secret>"}
+        application/json: {"token": "<token>", "client_id": "<your client ID>", "client_secret": "<your client secret>"}
       responses:
         "401":
           application/json: {"error": "access_denied"}
@@ -7020,15 +7020,15 @@ examples:
   oauthIntrospect:
     active:
       requestBody:
-        application/x-www-form-urlencoded: {"token": "<value>"}
-        application/json: {"token": "<value>"}
+        application/x-www-form-urlencoded: {"token": "<token>", "client_id": "<your client ID>", "client_secret": "<your client secret>"}
+        application/json: {"token": "<token>", "client_id": "<your client ID>", "client_secret": "<your client secret>"}
       responses:
         "200":
           application/json: {"active": true, "scope": "openid profile email", "client_id": "abc123", "username": "user@example.com", "token_type": "Bearer", "exp": 1735686000, "iat": 1735682400, "user_id": "user-id-123", "iss": "https://api.pipeshub.com"}
     inactive:
       requestBody:
-        application/x-www-form-urlencoded: {"token": "<value>"}
-        application/json: {"token": "<value>"}
+        application/x-www-form-urlencoded: {"token": "<token>", "client_id": "<your client ID>", "client_secret": "<your client secret>"}
+        application/json: {"token": "<token>", "client_id": "<your client ID>", "client_secret": "<your client secret>"}
       responses:
         "200":
           application/json: {"active": false}

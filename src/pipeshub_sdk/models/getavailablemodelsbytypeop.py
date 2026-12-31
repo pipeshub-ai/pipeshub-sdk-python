@@ -73,6 +73,8 @@ class GetAvailableModelsByTypeModelTypedDict(TypedDict):
         GetAvailableModelsByTypeDefaultReasoningEffort
     ]
     r"""The model's own reasoning effort. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`; a level the user picks always wins. Read from `configuration.defaultReasoningEffort`, falling back to a top-level `defaultReasoningEffort`. Present on every model expanded from the entry, and left out when no default is stored. `none` is a legacy value that runs as `low` (on a `locality: local` model it runs as off)."""
+    custom_reasoning_effort: NotRequired[str]
+    r"""The effort the admin typed for this model (`configuration.customReasoningEffort`), sent to the provider as written. It applies like `defaultReasoningEffort` and is returned in its place; never both."""
     locality: NotRequired[Locality]
     r"""Present when the admin declared the model local: it runs on a model server on this deployment's private network. On such a model the model thinks only when a reasoning effort was chosen (by the user, the agent or the model's own default), or by the Private AI mode's own default when none was: `gpu_large` defaults to `high`, `cpu` and `gpu_small` to off."""
 
@@ -110,13 +112,24 @@ class GetAvailableModelsByTypeModel(BaseModel):
     ] = None
     r"""The model's own reasoning effort. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`; a level the user picks always wins. Read from `configuration.defaultReasoningEffort`, falling back to a top-level `defaultReasoningEffort`. Present on every model expanded from the entry, and left out when no default is stored. `none` is a legacy value that runs as `low` (on a `locality: local` model it runs as off)."""
 
+    custom_reasoning_effort: Annotated[
+        Optional[str], pydantic.Field(alias="customReasoningEffort")
+    ] = None
+    r"""The effort the admin typed for this model (`configuration.customReasoningEffort`), sent to the provider as written. It applies like `defaultReasoningEffort` and is returned in its place; never both."""
+
     locality: Optional[Locality] = None
     r"""Present when the admin declared the model local: it runs on a model server on this deployment's private network. On such a model the model thinks only when a reasoning effort was chosen (by the user, the agent or the model's own default), or by the Private AI mode's own default when none was: `gpu_large` defaults to `high`, `cpu` and `gpu_small` to off."""
 
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
-            ["modelKey", "modelFriendlyName", "defaultReasoningEffort", "locality"]
+            [
+                "modelKey",
+                "modelFriendlyName",
+                "defaultReasoningEffort",
+                "customReasoningEffort",
+                "locality",
+            ]
         )
         serialized = handler(self)
         m = {}

@@ -26,6 +26,8 @@ receive a flat, enumerable collection.
   `configuration.defaultReasoningEffort` (or, when that is unset, a
   top-level `defaultReasoningEffort`) holds a valid effort. It is left out
   when no default is stored.
+- `customReasoningEffort` is included in its place when the admin typed an
+  effort of their own for the entry.
 - `locality: local` is included on every model of an entry the admin
   declared local (a model server on this deployment's private network).
   It is left out otherwise.

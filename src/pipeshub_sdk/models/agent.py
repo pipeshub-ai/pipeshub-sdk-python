@@ -47,6 +47,8 @@ class ModelTypedDict(TypedDict):
     model_friendly_name: NotRequired[str]
     default_reasoning_effort: NotRequired[ModelDefaultReasoningEffort]
     r"""The model's own reasoning effort, read from its stored configuration. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`. Omitted when nothing valid is stored; `none` is a legacy value that runs as `low`."""
+    custom_reasoning_effort: NotRequired[str]
+    r"""The effort the admin typed for this model, sent to the provider as written. It applies like `defaultReasoningEffort` and is returned in its place; never both."""
 
 
 class Model(BaseModel):
@@ -80,6 +82,11 @@ class Model(BaseModel):
     ] = None
     r"""The model's own reasoning effort, read from its stored configuration. It applies only when the chat request sets no `reasoningEffort` and the agent has no `defaultReasoningEffort`. Omitted when nothing valid is stored; `none` is a legacy value that runs as `low`."""
 
+    custom_reasoning_effort: Annotated[
+        Optional[str], pydantic.Field(alias="customReasoningEffort")
+    ] = None
+    r"""The effort the admin typed for this model, sent to the provider as written. It applies like `defaultReasoningEffort` and is returned in its place; never both."""
+
     @model_serializer(mode="wrap")
     def serialize_model(self, handler):
         optional_fields = set(
@@ -93,6 +100,7 @@ class Model(BaseModel):
                 "modelType",
                 "modelFriendlyName",
                 "defaultReasoningEffort",
+                "customReasoningEffort",
             ]
         )
         serialized = handler(self)
