@@ -179,7 +179,7 @@ from pipeshub_sdk import Pipeshub
 
 with Pipeshub() as pipeshub:
 
-    pipeshub.o_auth_provider.oauth_revoke(token="<value>")
+    pipeshub.o_auth_provider.oauth_revoke(token="<token>", client_id="<your client ID>", client_secret="<your client secret>")
 
     # Use the SDK ...
 
@@ -237,7 +237,7 @@ from pipeshub_sdk import Pipeshub
 
 with Pipeshub() as pipeshub:
 
-    res = pipeshub.o_auth_provider.oauth_introspect(token="<value>")
+    res = pipeshub.o_auth_provider.oauth_introspect(token="<token>", client_id="<your client ID>", client_secret="<your client secret>")
 
     # Handle response
     print(res)
@@ -252,7 +252,7 @@ from pipeshub_sdk import Pipeshub
 
 with Pipeshub() as pipeshub:
 
-    res = pipeshub.o_auth_provider.oauth_introspect(token="<value>")
+    res = pipeshub.o_auth_provider.oauth_introspect(token="<token>", client_id="<your client ID>", client_secret="<your client secret>")
 
     # Handle response
     print(res)

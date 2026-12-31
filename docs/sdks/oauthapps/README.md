@@ -11,6 +11,7 @@ or organizations. Each app receives a client ID and secret for authentication.
 - **Members** see and manage only OAuth apps **they created** (`createdBy`). Other members' apps are hidden (not listed; individual operations return not found).
 - **Org admins** see every OAuth app of their organization (internal and dynamically registered clients excepted), with its creator, and may view, suspend, activate or delete any of them and list or revoke its tokens. An admin may also choose the service account an app's tokens act as (`token-identity`). Changing the app itself (`PUT /oauth-clients/{appId}`, `regenerate-secret`) stays with its creator; an admin gets `404` on someone else's app there, as a member does.
 - **Deleting a user** hands the apps they created to the admin who deleted them, so other people's connections keep working. An app whose own `client_credentials` tokens act as that user (no service account named) is deleted instead, with its tokens.
+- **Removing or deactivating a user** also replaces the client secret of every app they created that allows `client_credentials`, one bound to a service account included, and revokes its tokens. Whoever manages the app afterwards regenerates the secret to use it again.
 
 **Session only**
 - Every `/oauth-clients/*` route requires the user's interactive session JWT. OAuth access tokens and personal access tokens (`phpat_...`) are rejected with `403`, so a token issued to a client can never register, reconfigure, or revoke clients on its own.
@@ -296,6 +297,8 @@ Creator-only, for org admins too: an admin can view, suspend, activate or delete
 
 When modifying `allowedScopes`, the new set must remain a subset of the caller's role-aware scope list (same rule as `GET /oauth-clients/scopes`). The Zod refine on `updateAppSchema` only looks at the body: it refuses `allowedGrantTypes` containing `authorization_code` together with an empty `redirectUris` (`400 VALIDATION_ERROR`), but sending `authorization_code` without `redirectUris` is accepted even when the stored app has no redirect URI.
 
+**An app acting as a service account** (it allows `client_credentials` and names one): adding a scope, grant type or redirect URI, or widening the knowledge limit, requires an organisation administrator (`403` otherwise). Renaming, describing and removing stay open to its creator.
+
 This endpoint never rotates the client secret — use `POST /oauth-clients/{appId}/regenerate-secret` for that.
 
 
@@ -408,6 +411,8 @@ The new secret is returned in this response **only** and cannot be retrieved lat
 Every access and refresh token already issued to the app is revoked in the same call, so tokens obtained with the old secret stop working at once; integrations must obtain new tokens with the new secret. There is no need to call `POST /oauth-clients/{appId}/revoke-all-tokens` as well. If the tokens cannot be revoked, the call fails with `500` and returns no secret. The old secret stays invalid and the app accepts no secret until you regenerate it again, which also retries the revocation.
 
 Creator-only, for org admins too: an admin can view, suspend, activate or delete another person's app, but changing it could redirect the codes of everyone who consents to it or mint tokens that act as its creator. An admin gets `404`, as a member does.
+
+On an app acting as a service account (it allows `client_credentials` and names one), the creator must also be an organisation administrator (`403` otherwise).
 
 
 ### Example Usage

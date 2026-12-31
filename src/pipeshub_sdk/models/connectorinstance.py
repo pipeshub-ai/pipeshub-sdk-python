@@ -26,11 +26,12 @@ ConnectorInstanceAccessLimit = Union[
     Literal[
         "CREATOR",
         "ORG",
+        "NONE",
     ],
     UnrecognizedStr,
 ]
 r"""Set when only some people may open the connector: CREATOR its creator,
-ORG the members of its organization. A member is never listed a limited
+ORG the members of its organization, NONE nobody. A member is never listed a limited
 connector its limit refuses; an admin sees every one with this field.
 
 """
@@ -183,7 +184,7 @@ class ConnectorInstanceTypedDict(TypedDict):
     r"""A sync or deletion holds the connector"""
     access_limit: NotRequired[Nullable[ConnectorInstanceAccessLimit]]
     r"""Set when only some people may open the connector: CREATOR its creator,
-    ORG the members of its organization. A member is never listed a limited
+    ORG the members of its organization, NONE nobody. A member is never listed a limited
     connector its limit refuses; an admin sees every one with this field.
 
     """
@@ -331,7 +332,7 @@ class ConnectorInstance(BaseModel):
         pydantic.Field(alias="accessLimit"),
     ] = UNSET
     r"""Set when only some people may open the connector: CREATOR its creator,
-    ORG the members of its organization. A member is never listed a limited
+    ORG the members of its organization, NONE nobody. A member is never listed a limited
     connector its limit refuses; an admin sees every one with this field.
 
     """

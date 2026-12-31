@@ -21,6 +21,7 @@ PeopleFilterClauseRole = Literal[
     "lead",
     "mentioned",
     "involved",
+    "commenter",
 ]
 
 

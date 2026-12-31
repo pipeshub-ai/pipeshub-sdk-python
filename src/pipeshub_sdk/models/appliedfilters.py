@@ -68,6 +68,7 @@ AppliedFiltersRole = Union[
         "lead",
         "mentioned",
         "involved",
+        "commenter",
     ],
     UnrecognizedStr,
 ]
